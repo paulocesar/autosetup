@@ -3,12 +3,14 @@
 # autosetup: configure a fresh Debian machine for development.
 # Run as root. Safe to run more than once. See README.md.
 #
-# Usage: setup.sh <user> <github-user> [modern|legacy]
+# Usage: setup.sh <user> <github-user> [modern|legacy|experimental]
 #   user         existing local user to configure (e.g. paulo)
 #   github-user  GitHub account whose public SSH keys may log in (e.g. paulocesar)
-#   modern  (default) Neovim with the Lua config in files/nvim
-#   legacy  Vim with the vimscript config in files/vim/vimrc, for old servers
-#           whose Neovim is too old for the Lua config
+#   modern        (default) Neovim with the Lua config in files/nvim
+#   legacy        Vim with the vimscript config in files/vim/vimrc, for old servers
+#                 whose Neovim is too old for the Lua config
+#   experimental  upstream Neovim with modern Lua plugins (files/nvim-experimental),
+#                 plus the tree-sitter CLI and lumen
 #
 set -euo pipefail
 
@@ -20,7 +22,26 @@ AUTHORIZED_KEYS_URL="${AUTHORIZED_KEYS_URL:-}"
 
 PACKAGES=(sudo git zsh tmux tmuxinator curl ca-certificates openssh-server)
 
-MODE="modern"   # set by parse_args: modern (Neovim) or legacy (Vim)
+MODE="modern"   # set by parse_args: modern (Neovim), legacy (Vim) or experimental
+
+# Experimental mode: pinned upstream releases, checked against these sha256 sums
+# (from the GitHub release assets). To upgrade, change the version and both sums.
+NVIM_VERSION=v0.13.0
+declare -gA NVIM_SHA256=(
+  [x86_64]=c5729f72f4e1928b5a986237f6b9e0751471724734389c3d6110dab857a805a0
+  [aarch64]=2b7008f7f7dbf794b5d9e9a21422d629b4e46df98954b67eca1e0700c21f98b8
+)
+TREE_SITTER_VERSION=v0.27.3
+declare -gA TREE_SITTER_SHA256=(
+  [x86_64]=7e2749220beb2aa6cfdde777b71539bd6dfbbcaf6ad5ecf5c2fe19eeeabb2c6e
+  [aarch64]=e6f441fac912f570d5acb20102207d72ed7dd45ce4f14db6396e1a72efbbb1e5
+)
+LUMEN_VERSION=v2.32.0
+declare -gA LUMEN_SHA256=(
+  [x86_64]=596ea1dc78f63dd419854206adb2038a04be2248084373602c9a88a4efbf51a1
+  [aarch64]=ebdb801b5639a913094dff1820c7b5ace91cedb0832dd027a16abe1d557eea89
+)
+MACHINE_ARCH="$(uname -m)"   # x86_64 or aarch64 for experimental mode
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FILES_DIR="$SCRIPT_DIR/files"
@@ -34,6 +55,8 @@ SSHD_BLOCK_BEGIN="# BEGIN autosetup (managed by setup.sh: key-only login)"
 SSHD_BLOCK_END="# END autosetup"
 SUDOERS_DIR=/etc/sudoers.d
 OS_RELEASE=/etc/os-release
+OPT_DIR=/opt                 # upstream releases go in $OPT_DIR/<name>-<version>
+LOCAL_BIN=/usr/local/bin     # ... and are linked from here
 
 # Set by resolve_user
 TARGET_HOME=""
@@ -94,13 +117,15 @@ install_file() {
 
 usage() {
   cat <<USAGE
-Usage: $0 <user> <github-user> [modern|legacy]
+Usage: $0 <user> <github-user> [modern|legacy|experimental]
 
-  user         existing local user to configure
-  github-user  GitHub account whose public SSH keys may log in
-               (https://github.com/<github-user>.keys)
-  modern       (default) install Neovim with the Lua config
-  legacy       install Vim with the vimscript config (for old servers)
+  user          existing local user to configure
+  github-user   GitHub account whose public SSH keys may log in
+                (https://github.com/<github-user>.keys)
+  modern        (default) install Neovim with the Lua config
+  legacy        install Vim with the vimscript config (for old servers)
+  experimental  install upstream Neovim with modern Lua plugins (LSP,
+                treesitter, telescope, ...), the tree-sitter CLI and lumen
 
 Example: $0 paulo paulocesar
 USAGE
@@ -123,6 +148,7 @@ parse_args() {
   case "${3:-modern}" in
     modern) MODE=modern ;;
     legacy) MODE=legacy ;;
+    experimental) MODE=experimental ;;
     *) usage_error "unknown mode: $3" ;;
   esac
 }
@@ -136,6 +162,14 @@ check_os() {
     return 0
   fi
   warn "this does not look like Debian; continuing anyway"
+}
+
+# Experimental mode downloads prebuilt binaries, which exist only for these.
+check_arch() {
+  case "$MACHINE_ARCH" in
+    x86_64 | aarch64) return 0 ;;
+    *) die "unsupported architecture: $MACHINE_ARCH (experimental mode needs x86_64 or aarch64)" ;;
+  esac
 }
 
 resolve_user() {
@@ -153,7 +187,13 @@ resolve_user() {
 # ---------------------------------------------------------------------------
 
 install_packages() {
-  if [[ $MODE == legacy ]]; then PACKAGES+=(vim); else PACKAGES+=(neovim); fi
+  case $MODE in
+    legacy) PACKAGES+=(vim) ;;
+    # Neovim comes from upstream (install_release_tools); a C compiler builds the
+    # treesitter parsers, ripgrep/fd speed up telescope, unzip is used by mason
+    experimental) PACKAGES+=(build-essential ripgrep fd-find unzip) ;;
+    *) PACKAGES+=(neovim) ;;
+  esac
   log "Installing packages: ${PACKAGES[*]}"
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -q
@@ -367,9 +407,68 @@ configure_tmux() {
   fi
 }
 
-configure_neovim() {
-  log "Configuring Neovim"
-  local src="$FILES_DIR/nvim" dest="$TARGET_HOME/.config/nvim"
+# install_release NAME VERSION URL SHA256 BIN [STRIP]
+# Install a prebuilt upstream release into $OPT_DIR/NAME-VERSION (BIN is the
+# executable's path inside it) and link $LOCAL_BIN/NAME to it. URL is a .tar.gz
+# (STRIP leading path components are dropped) or a gzipped lone binary (.gz).
+# The download is checked against SHA256 and unpacked in a staging dir, so a
+# failed or tampered download never leaves a partial install behind.
+install_release() {
+  local name="$1" version="$2" url="$3" sha="$4" bin="$5" strip="${6:-0}"
+  local dest="$OPT_DIR/$name-$version" link="$LOCAL_BIN/$name"
+
+  if [[ -x "$dest/$bin" ]]; then
+    info "$name $version already installed"
+  else
+    local archive staging
+    make_tmp archive
+    curl -fsSL --retry 3 --connect-timeout 10 -o "$archive" "$url" ||
+      die "could not download $name from $url"
+    [[ "$(sha256sum "$archive" | cut -d' ' -f1)" == "$sha" ]] ||
+      die "checksum mismatch for $name $version ($url); nothing was installed"
+
+    mkdir -p "$OPT_DIR"
+    staging="$(mktemp -d "$OPT_DIR/.$name.XXXXXX")"
+    case "$url" in
+      *.tar.gz) tar -xzf "$archive" -C "$staging" --no-same-owner --strip-components="$strip" ;;
+      *.gz) mkdir -p "$(dirname "$staging/$bin")" && gunzip -c "$archive" >"$staging/$bin" ;;
+    esac || { rm -rf "$staging"; die "could not unpack $name from $url"; }
+    chmod 0755 "$staging" "$staging/$bin" 2>/dev/null ||
+      { rm -rf "$staging"; die "$url has no $bin"; }
+
+    rm -rf "$dest"   # an incomplete older attempt
+    mv "$staging" "$dest"
+    info "installed: $dest"
+  fi
+
+  if [[ "$(readlink "$link" 2>/dev/null)" != "$dest/$bin" ]]; then
+    mkdir -p "$LOCAL_BIN"
+    ln -sfn "$dest/$bin" "$link"
+    info "linked: $link -> $dest/$bin"
+  fi
+}
+
+# Experimental mode: upstream Neovim (Debian's is too old for the current plugins),
+# the tree-sitter CLI (nvim-treesitter needs a newer one than Debian's) and lumen.
+install_release_tools() {
+  log "Installing upstream releases: Neovim $NVIM_VERSION, tree-sitter $TREE_SITTER_VERSION, lumen $LUMEN_VERSION"
+  local nvim_arch=x86_64 ts_arch=x64
+  [[ $MACHINE_ARCH == aarch64 ]] && { nvim_arch=arm64; ts_arch=arm64; }
+
+  install_release nvim "$NVIM_VERSION" \
+    "https://github.com/neovim/neovim/releases/download/$NVIM_VERSION/nvim-linux-$nvim_arch.tar.gz" \
+    "${NVIM_SHA256[$MACHINE_ARCH]}" bin/nvim 1
+  install_release tree-sitter "$TREE_SITTER_VERSION" \
+    "https://github.com/tree-sitter/tree-sitter/releases/download/$TREE_SITTER_VERSION/tree-sitter-linux-$ts_arch.gz" \
+    "${TREE_SITTER_SHA256[$MACHINE_ARCH]}" tree-sitter
+  install_release lumen "$LUMEN_VERSION" \
+    "https://github.com/jnsahaj/lumen/releases/download/$LUMEN_VERSION/lumen-$MACHINE_ARCH-unknown-linux-gnu.tar.gz" \
+    "${LUMEN_SHA256[$MACHINE_ARCH]}" lumen
+}
+
+# install_nvim_config SRC: install the Lua config tree SRC as ~/.config/nvim.
+install_nvim_config() {
+  local src="$1" dest="$TARGET_HOME/.config/nvim"
 
   # nvim refuses to start with both init.vim and init.lua present
   if [[ -f "$dest/init.vim" ]]; then
@@ -377,13 +476,28 @@ configure_neovim() {
     info "backed up old vimscript config: $dest/init.vim.bak.$TIMESTAMP"
   fi
 
+  # modules of the other Neovim mode (e.g. lua/plugins/ale.lua): lazy.nvim imports
+  # every lua/plugins/*.lua, so they are moved aside (renamed, no longer .lua)
   local file rel
+  while IFS= read -r -d '' file; do
+    rel="${file#"$dest"/}"
+    if [[ ! -f "$src/$rel" ]]; then
+      mv "$file" "$file.bak.$TIMESTAMP"
+      info "backed up: $file -> $file.bak.$TIMESTAMP (not part of this mode)"
+    fi
+  done < <(find "$dest/lua/config" "$dest/lua/plugins" -maxdepth 1 -type f -name '*.lua' -print0 2>/dev/null | sort -z)
+
   while IFS= read -r -d '' file; do
     rel="${file#"$src"/}"
     install_file "$file" "$dest/$rel" 0644
   done < <(find "$src" -type f -print0 | sort -z)
 
   as_user mkdir -p "$TARGET_HOME/.tmp"   # swap/undo/backup dir used by the config
+}
+
+configure_neovim() {
+  log "Configuring Neovim"
+  install_nvim_config "$FILES_DIR/nvim"
 
   info "installing plugins (lazy.nvim)"
   if ! as_user nvim --headless "+Lazy! sync" +qa >/dev/null 2>&1; then
@@ -391,6 +505,26 @@ configure_neovim() {
   fi
 
   set_default_editor /usr/bin/nvim
+}
+
+configure_neovim_experimental() {
+  log "Configuring Neovim (experimental)"
+  local nvim="$LOCAL_BIN/nvim"
+  install_nvim_config "$FILES_DIR/nvim-experimental"
+
+  # $LOCAL_BIN first: the upstream nvim, and the tree-sitter CLI that builds parsers
+  info "installing plugins (lazy.nvim)"
+  if ! as_user env PATH="$LOCAL_BIN:$PATH" "$nvim" --headless "+Lazy! sync" +qa >/dev/null 2>&1; then
+    warn "Neovim plugin install failed; open nvim and run :Lazy sync"
+  fi
+  info "installing treesitter parsers"
+  if ! as_user env PATH="$LOCAL_BIN:$PATH" "$nvim" --headless +TSInstallConfigured +qa >/dev/null 2>&1; then
+    warn "treesitter parser install failed; open nvim and run :TSInstallConfigured"
+  fi
+
+  # Debian's neovim package registers its own nvim; this one must be registered first
+  update-alternatives --install /usr/bin/editor editor "$nvim" 40 >/dev/null
+  set_default_editor "$nvim"
 }
 
 # True if $1 is a complete plug.vim (a cut-off download lacks its last line).
@@ -466,17 +600,21 @@ main() {
   parse_args "$@"
   require_root
   check_os
+  [[ $MODE == experimental ]] && check_arch
   resolve_user
 
   install_packages
   configure_sudo
   configure_ssh
   configure_tmux
-  if [[ $MODE == legacy ]]; then
-    configure_vim
-  else
-    configure_neovim
-  fi
+  case $MODE in
+    legacy) configure_vim ;;
+    experimental)
+      install_release_tools
+      configure_neovim_experimental
+      ;;
+    *) configure_neovim ;;
+  esac
   configure_zsh
 
   echo

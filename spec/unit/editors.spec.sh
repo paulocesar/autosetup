@@ -67,6 +67,87 @@ test_neovim_second_run_changes_nothing() {
   assert_not_contains out "backed up"
 }
 
+# --- Neovim (experimental) -------------------------------------------------
+
+# the experimental editor step runs after install_release_tools in main
+configure_experimental() { install_release_tools >/dev/null && configure_neovim_experimental; }
+
+test_experimental_installs_every_lua_file() {
+  configure_experimental >/dev/null
+  local f rel n=0
+  while IFS= read -r f; do
+    rel="${f#"$REPO_DIR/files/nvim-experimental/"}"
+    assert_same_file "$f" "$HOME/.config/nvim/$rel"
+    n=$((n + 1))
+  done < <(find "$REPO_DIR/files/nvim-experimental" -type f)
+  [[ $n -gt 0 ]] || fail "no files found in files/nvim-experimental"
+  assert_dir "$HOME/.tmp"
+}
+
+test_experimental_installs_plugins_and_parsers_with_upstream_nvim() {
+  configure_experimental >/dev/null
+  assert_called '^opt-nvim --headless \+Lazy! sync \+qa$'
+  assert_called '^opt-nvim --headless \+TSInstallConfigured \+qa$'
+  assert_not_called '^nvim '   # never Debian's nvim
+}
+
+test_experimental_registers_upstream_nvim_as_default_editor() {
+  configure_experimental >/dev/null
+  assert_called "^update-alternatives --install /usr/bin/editor editor $LOCAL_BIN/nvim [0-9]+$"
+  assert_called "^update-alternatives --set editor $LOCAL_BIN/nvim$"
+}
+
+test_experimental_plugin_failure_is_only_a_warning() {
+  export STUB_EDITOR_EXIT=1
+  configure_experimental >/dev/null 2>&1
+  [[ "${WARNINGS[*]}" == *":Lazy sync"* ]] || fail "expected a warning, got: ${WARNINGS[*]}"
+  assert_called "^update-alternatives --set editor $LOCAL_BIN/nvim$"
+}
+
+test_experimental_second_run_changes_nothing() {
+  configure_experimental >/dev/null
+  configure_experimental >out
+  assert_not_contains out "installed:"
+  assert_not_contains out "backed up"
+}
+
+test_switching_to_experimental_moves_modern_plugin_specs_aside() {
+  # lazy.nvim imports every lua/plugins/*.lua, so ALE would run next to the LSP
+  configure_neovim >/dev/null
+  configure_experimental >out
+  assert_no_file "$HOME/.config/nvim/lua/plugins/ale.lua"
+  assert_file "$HOME/.config/nvim/lua/plugins/ale.lua.bak.$TIMESTAMP"
+  assert_contains out "backed up: $HOME/.config/nvim/lua/plugins/ale.lua"
+}
+
+test_switching_back_to_modern_moves_experimental_plugin_specs_aside() {
+  configure_experimental >/dev/null
+  configure_neovim >/dev/null
+  assert_no_file "$HOME/.config/nvim/lua/plugins/lsp.lua"
+  assert_file "$HOME/.config/nvim/lua/plugins/lsp.lua.bak.$TIMESTAMP"
+  assert_file "$HOME/.config/nvim/lua/plugins/ale.lua"
+}
+
+test_experimental_shares_the_editor_behaviour_files_with_modern() {
+  # options, mappings, commands and colors are the same in both Neovim configs
+  local f
+  for f in init.lua lua/config/options.lua lua/config/keymaps.lua lua/config/commands.lua \
+    lua/config/colors.lua lua/config/lazy.lua; do
+    cmp -s "$REPO_DIR/files/nvim/$f" "$REPO_DIR/files/nvim-experimental/$f" ||
+      fail "files/nvim/$f and files/nvim-experimental/$f differ"
+  done
+}
+
+test_experimental_does_not_carry_over_the_old_vim_plugins() {
+  local old
+  for old in dense-analysis/ale preservim/nerdtree ctrlpvim/ctrlp.vim vim-airline/vim-airline \
+    tpope/vim-surround tomtom/tcomment_vim pangloss/vim-javascript; do
+    if grep -rqF "\"$old\"" "$REPO_DIR/files/nvim-experimental"; then
+      fail "experimental config still uses $old"
+    fi
+  done
+}
+
 # --- Vim (legacy) ----------------------------------------------------------
 
 PLUG() { printf '%s' "$HOME/.vim/autoload/plug.vim"; }

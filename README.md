@@ -7,14 +7,15 @@ terminal multiplexer, SSH access and sudo all set up the way I use them.
 ## Usage
 
 ```sh
-setup.sh <user> <github-user> [modern|legacy]
+setup.sh <user> <github-user> [modern|legacy|experimental]
 ```
 
 - `user`: the existing local user to set up (sudo, SSH keys, shell, dotfiles)
 - `github-user`: the GitHub account whose public SSH keys may log in, taken from
   `https://github.com/<github-user>.keys`
 - `modern` (default) installs Neovim with the Lua config; `legacy` installs Vim with the
-  vimscript config, for old servers (see below)
+  vimscript config, for old servers; `experimental` installs the latest Neovim with
+  modern Lua plugins (see below)
 
 `./setup.sh --help` prints this.
 
@@ -58,16 +59,62 @@ From a clone: `./setup.sh paulo paulocesar legacy`.
 > echo 'Acquire::Check-Valid-Until "false";' >/etc/apt/apt.conf.d/99archive
 > ```
 
+### Experimental mode (modern Neovim plugins)
+
+Experimental mode swaps the classic Vim plugins for Lua-native ones. Debian's Neovim
+(0.10) is too old for them, so it installs the **upstream Neovim release** instead of
+the `neovim` package. Everything else is the same as modern mode. As root:
+
+```sh
+apt update && apt install -y git && (git clone https://github.com/paulocesar/autosetup.git /opt/autosetup || git -C /opt/autosetup pull) && /opt/autosetup/setup.sh paulo paulocesar experimental
+```
+
+From a clone: `./setup.sh paulo paulocesar experimental`. It needs an x86_64 or arm64
+machine.
+
+- **Upstream binaries**: pinned releases of [Neovim](https://github.com/neovim/neovim),
+  the [tree-sitter CLI](https://github.com/tree-sitter/tree-sitter) (builds the syntax
+  parsers) and [lumen](https://github.com/jnsahaj/lumen) (git diff viewer and AI
+  commit messages). Each download is checked against a sha256 pinned in `setup.sh`,
+  unpacked into `/opt/<name>-<version>` and linked from `/usr/local/bin`.
+  `/usr/local/bin/nvim` becomes the system `editor`.
+- **Extra packages**: `build-essential` (compiles the treesitter parsers), `ripgrep`
+  and `fd-find` (fast search for telescope), `unzip` (used by mason).
+- **Config**: `files/nvim-experimental/`, installed as `~/.config/nvim/`. Options,
+  mappings, commands and colors are the same as modern mode; the plugins change:
+
+| Modern | Experimental |
+| --- | --- |
+| vim-airline (+ tabline) | [lualine](https://github.com/nvim-lualine/lualine.nvim) with a buffer tabline |
+| NERDTree (`<C-t>`) | [nvim-tree](https://github.com/nvim-tree/nvim-tree.lua) (`<C-t>`) |
+| ctrlp (`<C-p>`), colorscheme-preview | [telescope](https://github.com/nvim-telescope/telescope.nvim): `<C-p>` files, `<leader>g` grep, `:Telescope colorscheme` |
+| vim-surround | [nvim-surround](https://github.com/kylechui/nvim-surround) (same `ys`/`cs`/`ds`, `<leader>'`) |
+| tcomment_vim | Neovim's built-in `gc` / `gcc` |
+| vim-javascript, vim-es6, vim-jsx, vim-jst, rust.vim | [nvim-treesitter](https://github.com/nvim-treesitter/nvim-treesitter) (`*.ejs` as EJS; `*.html` is plain HTML) |
+| ALE (`<leader>d/r/i`, `<leader>j/k`) | built-in LSP + [nvim-lspconfig](https://github.com/neovim/nvim-lspconfig) + [mason](https://github.com/mason-org/mason.nvim), same keys; `:LspEslintFixAll` instead of `:ALEFix` |
+| (completion off) | [blink.cmp](https://github.com/saghen/blink.cmp) completion |
+
+No language server is installed for you: open `:Mason` and install the ones you use
+(e.g. `typescript-language-server`, `eslint-lsp`; the npm-based ones need Node.js).
+`rust-analyzer`, `typescript-language-server` and the eslint server are also used
+when they are already on your `PATH`. lumen's AI features need a provider and API
+key; see its README.
+
+Switching between modern and experimental is safe: plugin files of the other mode in
+`~/.config/nvim/lua/` are renamed to `*.bak.<timestamp>` so lazy.nvim no longer loads
+them.
+
 ## What it does
 
 | Area | What gets set up |
 | --- | --- |
-| **Packages** | `sudo`, `git`, `zsh`, `tmux`, `tmuxinator`, `curl`, `ca-certificates`, `openssh-server`, plus `neovim` (or `vim` in legacy mode) |
+| **Packages** | `sudo`, `git`, `zsh`, `tmux`, `tmuxinator`, `curl`, `ca-certificates`, `openssh-server`, plus `neovim` (`vim` in legacy mode; `build-essential`, `ripgrep`, `fd-find`, `unzip` in experimental mode) |
 | **sudo** | `<user>` can run `sudo` without a password (`/etc/sudoers.d/<user>`; a `.` in the name becomes `_`, since sudo skips files with dots) |
 | **SSH** | sshd enabled and running, **key-only login**: password login turned off. Authorized keys come from `https://github.com/<github-user>.keys` |
 | **zsh** | [Oh My Zsh](https://ohmyz.sh/) installed, zsh set as `<user>`'s login shell |
 | **tmux** | `~/.tmux.conf` with vim-style pane navigation, plus [TPM](https://github.com/tmux-plugins/tpm) |
 | **Neovim** | Lua config split by area (options, keymaps, autocmds, plugins) using [lazy.nvim](https://github.com/folke/lazy.nvim), and set as the system `editor` with `update-alternatives` |
+| **Neovim** (experimental) | Upstream Neovim, tree-sitter CLI and lumen in `/opt`, Lua config with modern plugins (LSP, treesitter, telescope, ...), set as the system `editor` |
 | **Vim** (legacy) | `~/.vimrc` with vim-plug and the same plugins and mappings, set as the system `editor` |
 
 ### Safe to re-run
@@ -94,10 +141,12 @@ files/
     init.lua        # entry point: loads the modules below in order
     lua/config/     # options, lazy (plugin manager), keymaps, autocmds, commands, colors
     lua/plugins/    # plugin specs: languages, ale, ui, editing, navigation
+  nvim-experimental/  # experimental mode: same lua/config/, modern plugin specs:
+                      #   languages (treesitter), lsp, completion, ui, editing, navigation
   vim/vimrc         # legacy mode: the original vimscript config, installed as ~/.vimrc
 spec/               # unit + integration specs, check.sh gate (see Testing)
 .githooks/          # pre-commit hook: blocks commits while specs are red
-.github/workflows/  # CI: shellcheck, unit specs, Debian 13/11/10 containers
+.github/workflows/  # CI: shellcheck, unit specs, Debian 13 (modern, experimental)/11/10 containers
 ```
 
 ## Customizing
@@ -131,7 +180,7 @@ and `visudo` (from the `sudo` package).
 twice, then a real SSH login with a key, password login refused, sudo, editor startup:
 
 ```sh
-spec/integration/run.sh                     # debian:13 modern, debian:11 + debian:10 legacy
+spec/integration/run.sh                     # debian:13 modern + experimental, debian:11 + debian:10 legacy
 spec/integration/run.sh debian:11 legacy    # one target
 ```
 

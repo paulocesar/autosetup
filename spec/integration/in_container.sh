@@ -4,7 +4,7 @@
 # Installs with setup.sh twice, then checks the result for real: sudo, an actual
 # SSH login with a key, password login refused, shells, editor, ownership.
 #
-# Usage: in_container.sh [modern|legacy]   (the repo is mounted read-only at /src)
+# Usage: in_container.sh [modern|legacy|experimental]   (the repo is mounted read-only at /src)
 #
 set -uo pipefail
 
@@ -69,7 +69,7 @@ tail -n 25 /tmp/run1.log | sed 's/^/     | /'
 
 section "setup.sh (second run)"
 if run_setup /tmp/run2.log; then pass "second run succeeds"; else flunk "second run succeeds"; cat /tmp/run2.log; fi
-check "second run changes nothing" bash -c '! grep -E "installed:|updated:|backed up|added .Include|replacing" /tmp/run2.log'
+check "second run changes nothing" bash -c '! grep -E "installed:|updated:|linked:|backed up|added .Include|replacing" /tmp/run2.log'
 
 # --- checks --------------------------------------------------------------------
 
@@ -113,6 +113,18 @@ if [[ $MODE == legacy ]]; then
   check "vim starts without errors and plugins load" bash -c "cd $home && runuser -u $U -- vim -E -s -i NONE -u $home/.vimrc \
     +'redir! > /tmp/vimcheck' +'echo exists(\":NERDTreeToggle\") exists(\":ALEGoToDefinition\") exists(\":CtrlP\")' \
     +'messages' +'redir END' +qa; cat /tmp/vimcheck; grep -q '2 2 2' /tmp/vimcheck && ! grep -qE 'E[0-9]+:' /tmp/vimcheck"
+elif [[ $MODE == experimental ]]; then
+  check "editor is the upstream nvim" test "$editor" = /usr/local/bin/nvim
+  check "upstream nvim runs (v0.12+)" bash -c "/usr/local/bin/nvim --version | head -1 | grep -E 'NVIM v0\.(1[2-9]|[2-9][0-9])'"
+  check "Debian's neovim is not installed" bash -c "! dpkg -s neovim >/dev/null 2>&1"
+  check "tree-sitter CLI runs" /usr/local/bin/tree-sitter --version
+  check "lumen runs" /usr/local/bin/lumen --version
+  check "init.lua installed" cmp /src/files/nvim-experimental/init.lua "$home/.config/nvim/init.lua"
+  check "neovim plugins installed (>= 12)" \
+    test "$(find "$home/.local/share/nvim/lazy" -mindepth 1 -maxdepth 1 -type d | wc -l)" -ge 12
+  check "nvim starts without errors, plugins and parsers load" bash -c "cd $home && runuser -u $U -- /usr/local/bin/nvim --headless \
+    +'lua io.stdout:write(\"err=[\" .. vim.v.errmsg .. \"] cmds=\" .. vim.fn.exists(\":NvimTreeToggle\") .. vim.fn.exists(\":Telescope\") .. vim.fn.exists(\":Mason\") .. \" ts=\" .. tostring(vim.treesitter.language.add(\"javascript\") == true) .. \"\\n\")' \
+    +qa 2>&1 | tee /tmp/nvimcheck; grep -q 'err=\[\] cmds=222 ts=true' /tmp/nvimcheck"
 else
   check "editor is nvim" test "$editor" = /usr/bin/nvim
   check "init.lua installed" cmp /src/files/nvim/init.lua "$home/.config/nvim/init.lua"

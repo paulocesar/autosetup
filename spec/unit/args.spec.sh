@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # SC2034: variables set here are read by the sourced setup.sh.
 # shellcheck disable=SC2034
-# Command line: setup.sh <user> <github-user> [modern|legacy]
+# Command line: setup.sh <user> <github-user> [modern|legacy|experimental]
 
 test_default_mode_is_modern() {
   parse_args alice alice-gh
@@ -22,6 +22,11 @@ test_third_argument_modern_selects_modern() {
 test_third_argument_legacy_selects_legacy() {
   parse_args alice alice-gh legacy
   assert_eq legacy "$MODE"
+}
+
+test_third_argument_experimental_selects_experimental() {
+  parse_args alice alice-gh experimental
+  assert_eq experimental "$MODE"
 }
 
 test_no_arguments_fail_with_usage() {
@@ -54,7 +59,8 @@ test_too_many_arguments_fail() {
 
 test_help_prints_usage_and_succeeds() {
   run_step out parse_args --help || fail "--help should exit 0"
-  assert_contains out "<user> <github-user> [modern|legacy]"
+  assert_contains out "<user> <github-user> [modern|legacy|experimental]"
+  assert_contains out "experimental"
 }
 
 test_invalid_github_username_fails() {
