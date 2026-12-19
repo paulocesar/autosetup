@@ -87,6 +87,7 @@ make_tmp() {
 }
 
 has_systemd() { [[ -d /run/systemd/system ]]; }
+is_root() { [[ $EUID -eq 0 ]]; }
 
 # Run a command as the target user, from their home directory.
 as_user() {
@@ -186,14 +187,21 @@ resolve_user() {
 # steps
 # ---------------------------------------------------------------------------
 
-install_packages() {
+# The packages the editor of $MODE needs (also used by setup-vim.sh).
+editor_packages() {
   case $MODE in
-    legacy) PACKAGES+=(vim) ;;
+    legacy) echo vim ;;
     # Neovim comes from upstream (install_release_tools); a C compiler builds the
     # treesitter parsers, ripgrep/fd speed up telescope, unzip is used by mason
-    experimental) PACKAGES+=(build-essential ripgrep fd-find unzip) ;;
-    *) PACKAGES+=(neovim) ;;
+    experimental) echo build-essential ripgrep fd-find unzip ;;
+    *) echo neovim ;;
   esac
+}
+
+install_packages() {
+  local editor
+  read -ra editor <<<"$(editor_packages)"
+  PACKAGES+=("${editor[@]}")
   log "Installing packages: ${PACKAGES[*]}"
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -q
@@ -552,10 +560,15 @@ configure_vim() {
     info "installed vim-plug: $plug"
   fi
 
+  # Debian's neovim package also provides `vim` and `vi`; if it was installed first
+  # (e.g. modern mode before legacy) it keeps them, so call Vim by its own name and
+  # point both commands at it
   info "installing plugins (vim-plug)"
-  if ! as_user vim -E -s -i NONE -u "$TARGET_HOME/.vimrc" +PlugInstall +qall >/dev/null 2>&1; then
+  if ! as_user vim.basic -E -s -i NONE -u "$TARGET_HOME/.vimrc" +PlugInstall +qall >/dev/null 2>&1; then
     warn "Vim plugin install failed; open vim and run :PlugInstall"
   fi
+  update-alternatives --set vim /usr/bin/vim.basic >/dev/null
+  update-alternatives --set vi /usr/bin/vim.basic >/dev/null
 
   set_default_editor /usr/bin/vim.basic
 }

@@ -30,7 +30,9 @@ return {
   build = ":TSUpdate",
   config = function()
     local ts = require("nvim-treesitter")
-    ts.setup({})
+    -- not the default ~/.local/share/nvim/site: Debian's Neovim 0.10 (modern mode)
+    -- reads that too, and these parsers are built for a newer Neovim
+    ts.setup({ install_dir = vim.fn.stdpath("data") .. "/treesitter" })
 
     -- install the parsers above and wait (setup.sh runs this headless)
     vim.api.nvim_create_user_command("TSInstallConfigured", function()

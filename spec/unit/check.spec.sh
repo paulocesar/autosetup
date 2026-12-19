@@ -28,6 +28,8 @@ test_passes_when_lint_and_specs_pass() {
 test_lints_setup_and_every_spec_script() {
   fake_shellcheck 0
   check out "${ONE_TEST[@]}" || fail "expected check to pass"
+  assert_called '^shellcheck .*setup-vim\.sh'
+  assert_called '^shellcheck .*setup-nodejs\.sh'
   assert_called '^shellcheck .*spec/lib\.sh'
   assert_called '^shellcheck .*spec/unit/[a-z]+\.spec\.sh'
   assert_called '^shellcheck .*spec/integration/in_container\.sh'

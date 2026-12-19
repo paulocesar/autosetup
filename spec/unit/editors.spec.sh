@@ -161,8 +161,18 @@ test_vim_installs_vimrc_and_vim_plug() {
 
 test_vim_installs_plugins_and_becomes_default_editor() {
   configure_vim >/dev/null
-  assert_called '^vim -E -s -i NONE -u .*/\.vimrc \+PlugInstall \+qall$'
+  # vim.basic, not `vim`: that may be Debian's Neovim (see below)
+  assert_called '^vim\.basic -E -s -i NONE -u .*/\.vimrc \+PlugInstall \+qall$'
+  assert_not_called '^vim '
   assert_called '^update-alternatives --set editor /usr/bin/vim\.basic$'
+}
+
+test_vim_makes_vim_and_vi_run_vim_basic() {
+  # Debian's neovim package also provides the vim and vi commands; installed first
+  # (modern mode before legacy), it keeps them, so `vim` would start Neovim
+  configure_vim >/dev/null
+  assert_called '^update-alternatives --set vim /usr/bin/vim\.basic$'
+  assert_called '^update-alternatives --set vi /usr/bin/vim\.basic$'
 }
 
 test_vim_mode_does_not_touch_neovim_config() {
@@ -235,4 +245,12 @@ test_experimental_enables_language_servers_found_on_path() {
     grep -qF "\"$server\"" "$REPO_DIR/files/nvim-experimental/lua/plugins/lsp.lua" ||
       fail "experimental lsp.lua does not enable $server"
   done
+}
+
+test_experimental_keeps_its_parsers_out_of_the_shared_site_dir() {
+  # parsers built by the tree-sitter CLI are too new for Debian's Neovim 0.10, which
+  # also searches ~/.local/share/nvim/site, so experimental installs them elsewhere
+  grep -qE 'install_dir = vim\.fn\.stdpath\("data"\) \.\. "/treesitter"' \
+    "$REPO_DIR/files/nvim-experimental/lua/plugins/languages.lua" ||
+    fail "experimental nvim-treesitter should install into stdpath('data')/treesitter"
 }
