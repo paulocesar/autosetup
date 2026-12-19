@@ -90,14 +90,15 @@ machine.
 | ctrlp (`<C-p>`), colorscheme-preview | [telescope](https://github.com/nvim-telescope/telescope.nvim): `<C-p>` files, `<leader>g` grep, `:Telescope colorscheme` |
 | vim-surround | [nvim-surround](https://github.com/kylechui/nvim-surround) (same `ys`/`cs`/`ds`, `<leader>'`) |
 | tcomment_vim | Neovim's built-in `gc` / `gcc` |
-| vim-javascript, vim-es6, vim-jsx, vim-jst, rust.vim | [nvim-treesitter](https://github.com/nvim-treesitter/nvim-treesitter) (`*.ejs` as EJS; `*.html` is plain HTML) |
+| vim-javascript, vim-es6, vim-jsx, vim-jst, yats.vim, rust.vim | [nvim-treesitter](https://github.com/nvim-treesitter/nvim-treesitter) (`*.ejs` as EJS; `*.html` is plain HTML) |
 | ALE (`<leader>d/r/i`, `<leader>j/k`) | built-in LSP + [nvim-lspconfig](https://github.com/neovim/nvim-lspconfig) + [mason](https://github.com/mason-org/mason.nvim), same keys; `:LspEslintFixAll` instead of `:ALEFix` |
 | (completion off) | [blink.cmp](https://github.com/saghen/blink.cmp) completion |
 
 No language server is installed for you: open `:Mason` and install the ones you use
-(e.g. `typescript-language-server`, `eslint-lsp`; the npm-based ones need Node.js).
-`rust-analyzer`, `typescript-language-server` and the eslint server are also used
-when they are already on your `PATH`. lumen's AI features need a provider and API
+(e.g. `typescript-language-server`, `eslint-lsp`, `gopls`, `lua-language-server`,
+`html-lsp`, `css-lsp`, `json-lsp`, `lemminx`; the npm-based ones need Node.js, gopls
+needs Go). Servers for these languages (and `rust-analyzer`) are also used when they
+are already on your `PATH`. lumen's AI features need a provider and API
 key; see its README.
 
 Switching between modern and experimental is safe: plugin files of the other mode in
@@ -116,6 +117,7 @@ them.
 | **Neovim** | Lua config split by area (options, keymaps, autocmds, plugins) using [lazy.nvim](https://github.com/folke/lazy.nvim), and set as the system `editor` with `update-alternatives` |
 | **Neovim** (experimental) | Upstream Neovim, tree-sitter CLI and lumen in `/opt`, Lua config with modern plugins (LSP, treesitter, telescope, ...), set as the system `editor` |
 | **Vim** (legacy) | `~/.vimrc` with vim-plug and the same plugins and mappings, set as the system `editor` |
+| **Languages** (all modes) | Syntax highlighting for JavaScript, TypeScript, Go, Lua, HTML, CSS, JSON, XML and JSX (plus Rust and EJS): built into Vim/Neovim, plus [yats.vim](https://github.com/HerringtonDarkholme/yats.vim) for TypeScript (old Vim has none); treesitter parsers in experimental mode. The integration specs open a file of each in every mode |
 
 ### Safe to re-run
 

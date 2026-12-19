@@ -1,12 +1,23 @@
 -- Language servers through Neovim's built-in LSP client (replaces ALE).
 --   :Mason              install servers, e.g. typescript-language-server, eslint-lsp,
---                       rust-analyzer (needs npm/cargo for some)
+--                       gopls, lua-language-server, html/css/json-lsp, lemminx
+--                       (some need npm or go)
 --   :LspEslintFixAll    eslint --fix for the buffer (what :ALEFix did)
 -- Servers installed with mason start automatically; ones already on PATH
--- (e.g. rust-analyzer from rustup) are enabled below.
+-- (e.g. gopls from `go install`, rust-analyzer from rustup) are enabled below.
 
 -- servers to enable when their command is on PATH
-local on_path = { "rust_analyzer", "ts_ls", "eslint" }
+local on_path = {
+  "ts_ls", -- JavaScript, TypeScript, JSX (typescript-language-server)
+  "eslint", -- vscode-eslint-language-server
+  "gopls", -- Go
+  "lua_ls", -- Lua (lua-language-server)
+  "html", -- vscode-html-language-server
+  "cssls", -- vscode-css-language-server
+  "jsonls", -- vscode-json-language-server
+  "lemminx", -- XML
+  "rust_analyzer",
+}
 
 return {
   {
