@@ -5,6 +5,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+# read-only token: the jobs only check out the code
+permissions:
+  contents: read
+
 jobs:
   unit:
     name: shellcheck + unit specs
