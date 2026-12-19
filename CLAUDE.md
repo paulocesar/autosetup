@@ -115,7 +115,7 @@ plugin specs are its own; keep the old mappings working there when changing plug
 
 ## Separate scripts
 
-Independent of `setup.sh` (which stays as it is); both run as the normal user.
+Independent of `setup.sh` (which stays as it is); all run as the normal user.
 
 - **`setup-vim.sh [modern|legacy|experimental]`** (default `modern`): switches the
   editor of the user who runs it. It sources `setup.sh` for the editor steps
@@ -134,8 +134,15 @@ Independent of `setup.sh` (which stays as it is); both run as the normal user.
   `bash -c`, since nvm.sh breaks under `set -u`). A `# BEGIN autosetup nvm` ...
   `# END autosetup nvm` block is replaced or appended in `~/.bashrc` (created if
   missing) and `~/.zshrc` (only if it exists: Oh My Zsh would replace a new one).
+- **`setup-clean-backup.sh [--dry-run]`**: refuses root. Removes (`rm -rf`, which
+  removes a symlink itself, not its target) the `<name>.bak.<YYYYmmddHHMMSS>` backups
+  the setup scripts make, only in their places: `~/.tmux.conf.bak.*`, `~/.vimrc.bak.*`,
+  `~/.config/nvim/**/*.bak.*` (pruned: a backed-up dir goes whole), and
+  `~/.local/share/nvim/site/{parser,parser-info,queries}.bak.*`. Never system backups
+  (`sshd_config.bak.*`). When a setup script gains a new kind of backup, add its place
+  here and a spec.
 - Their functions have their own names (`vim_main`, `vim_parse_args`, `nodejs_main`,
-  ...) because `spec/lib.sh` sources all three scripts into every sandbox. Each runs
+  `clean_main`, ...) because `spec/lib.sh` sources all four scripts into every sandbox. Each runs
   its main only when executed.
 
 ## Script conventions
@@ -168,6 +175,7 @@ README.md                    # project description + one-line install command
 setup.sh
 setup-vim.sh                 # switch editor mode (sources setup.sh for the steps)
 setup-nodejs.sh              # nvm + Node.js LTS for the current user
+setup-clean-backup.sh        # remove the setup scripts' *.bak.<timestamp> backups in ~
 files/
   tmux/.tmux.conf            # copied from /home/paulo/.tmux.conf
   nvim/                      # Lua rewrite of /home/paulo/.config/nvim/init.vim
@@ -181,7 +189,8 @@ spec/
   check.sh                   # gate: shellcheck + unit specs (pre-commit hook, CI)
   run.sh, lib.sh             # unit spec runner (-k filter, -x) + sandbox/stubs/assertions
   unit/*.spec.sh             # unit specs: args, os, packages, sudo, ssh, editors, releases, zsh,
-                             #   main (whole runs), setup_vim, setup_nodejs, runner, check, hooks
+                             #   main (whole runs), setup_vim, setup_nodejs, setup_clean_backup,
+                             #   runner, check, hooks
   integration/               # run.sh (host) + in_container.sh (real install + checks),
                              #   scripts_in_container.sh (setup-vim/-nodejs), langs.sh
 .githooks/pre-commit         # runs spec/check.sh -x, blocks red commits
@@ -299,8 +308,9 @@ someone out or overwrite their own config.
   containers get `archive.debian.org` apt sources first (end of life). The
   `debian:13 scripts` target runs `scripts_in_container.sh` instead: setup.sh (modern),
   then as the user `setup-vim.sh` experimental → legacy → modern (editor, `nvim` on
-  PATH, every language after each switch; a rerun changes nothing) and
-  `setup-nodejs.sh` twice (node in zsh and bash is the current LTS). The language
+  PATH, every language after each switch; a rerun changes nothing),
+  `setup-clean-backup.sh` on the backups those switches left (dry run, clean, rerun,
+  nvim still starts) and `setup-nodejs.sh` twice (node in zsh and bash is the current LTS). The language
   check lives in `langs.sh`, shared by both. Needs Docker/Podman (not installed on
   this machine; CI runs it).
 - CI: `.github/workflows/specs.yml` runs shellcheck, the unit specs and the

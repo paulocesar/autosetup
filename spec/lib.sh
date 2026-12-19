@@ -262,7 +262,7 @@ spec_run_test() {
   source "$REPO_DIR/setup.sh"
   # the separate scripts (they only run their main when executed, too)
   local script
-  for script in setup-vim.sh setup-nodejs.sh; do
+  for script in setup-vim.sh setup-nodejs.sh setup-clean-backup.sh; do
     # shellcheck source=/dev/null
     [[ -f "$REPO_DIR/$script" ]] && source "$REPO_DIR/$script"
   done

@@ -22,7 +22,7 @@ TARGETS=(
   "debian:13 experimental"   # upstream Neovim, tree-sitter CLI, lumen
   "debian:11 legacy"   # OpenSSH 8.4: ChallengeResponseAuthentication path
   "debian:10 legacy"   # sshd_config without Include; archived apt sources
-  "debian:13 scripts"  # setup-vim.sh toggling, setup-nodejs.sh
+  "debian:13 scripts"  # setup-vim.sh toggling, setup-clean-backup.sh, setup-nodejs.sh
 )
 
 engine="${CONTAINER_ENGINE:-}"
