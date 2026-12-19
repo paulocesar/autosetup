@@ -28,3 +28,12 @@ require("lazy").setup({
   checker = { enabled = false },
   change_detection = { notify = false },
 })
+
+-- lazy.nvim resets the runtimepath and guesses nvim's lib dir as <prefix>/lib64/nvim
+-- whenever <prefix>/lib64 exists (it does on Debian amd64, for the dynamic loader),
+-- dropping <prefix>/lib/nvim and the treesitter parsers bundled there (Debian's nvim
+-- highlights Lua with them). Put the real one back.
+local lib = vim.fn.fnamemodify(vim.fn.resolve(vim.v.progpath), ":p:h:h") .. "/lib/nvim"
+if vim.uv.fs_stat(lib) and not vim.tbl_contains(vim.opt.rtp:get(), lib) then
+  vim.opt.rtp:append(lib)
+end

@@ -171,7 +171,8 @@ lang_status() {
   tr -s '\n' ' ' <"$out" | sed 's/^ *//; s/ *$//'
 }
 
-for spec in "js javascript" "ts typescript" "go go" "lua lua" "html html" "css css" \
+# vim-jsx (legacy, modern) treats every .js file as possible JSX: javascript.jsx
+for spec in "js javascript(\.jsx)?" "ts typescript" "go go" "lua lua" "html html" "css css" \
   "json json" "xml xml" "jsx (javascriptreact|javascript\.jsx)"; do
   read -r ext ft <<<"$spec"
   status="$(lang_status "$ext")"
