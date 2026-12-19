@@ -68,11 +68,12 @@ From a clone: `./setup.sh paulo paulocesar legacy`.
 - **No SSH lockout:** password login is only turned off after valid public keys
   have been downloaded from GitHub and `sshd -t` checks the config. If the key
   download fails, the SSH step is skipped and password login stays on.
-- **Old OpenSSH:** if `sshd_config` has no `Include /etc/ssh/sshd_config.d/*.conf`
-  line (Debian 10 and older), it is added at the top, with a backup. OpenSSH
-  older than 8.7 gets `ChallengeResponseAuthentication` instead of
-  `KbdInteractiveAuthentication`. After the reload, `sshd -T` confirms password
-  login is really off.
+- **Old OpenSSH:** sshd before OpenSSH 8.2 (Debian 10 and older) can't read
+  `sshd_config.d/`, so the settings go in a marked `# BEGIN autosetup` block at the top
+  of `sshd_config` instead (with a backup). On newer sshd, a missing
+  `Include /etc/ssh/sshd_config.d/*.conf` line is added. OpenSSH older than 8.7 gets
+  `ChallengeResponseAuthentication` instead of `KbdInteractiveAuthentication`. After
+  the reload, `sshd -T` confirms password login is really off.
 
 ## Repository layout
 

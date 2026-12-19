@@ -30,10 +30,18 @@ section "Debian ${VERSION_ID:-?} (${VERSION_CODENAME:-?}), mode: $MODE"
 
 # --- prepare a "fresh machine" ---------------------------------------------
 
-# Debian 10 (buster) moved to the archive
-if [[ ${VERSION_CODENAME:-} == buster ]]; then
-  printf 'deb http://archive.debian.org/debian buster main\ndeb http://archive.debian.org/debian-security buster/updates main\n' \
-    >/etc/apt/sources.list
+# Releases past end of life live on archive.debian.org (their Release files are
+# past Valid-Until, so apt must not reject them as expired)
+case ${VERSION_CODENAME:-} in
+  buster) security="buster/updates" ;;
+  bullseye) security="bullseye-security" ;;
+  *) security="" ;;
+esac
+if [[ -n $security ]]; then
+  printf 'deb http://archive.debian.org/debian %s main\ndeb http://archive.debian.org/debian-security %s main\n' \
+    "$VERSION_CODENAME" "$security" >/etc/apt/sources.list
+  rm -f /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources
+  echo 'Acquire::Check-Valid-Until "false";' >/etc/apt/apt.conf.d/99archive
 fi
 
 export DEBIAN_FRONTEND=noninteractive

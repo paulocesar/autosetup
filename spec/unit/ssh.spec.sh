@@ -169,3 +169,57 @@ test_warns_when_sshd_still_allows_passwords() {
   configure_ssh >out 2>&1
   [[ "${WARNINGS[*]}" == *"still allows password login"* ]] || fail "expected a warning, got: ${WARNINGS[*]}"
 }
+
+# --- old sshd without Include support (OpenSSH < 8.2, Debian <= 10) ----------
+
+BLOCK_BEGIN="# BEGIN autosetup"
+BLOCK_END="# END autosetup"
+
+test_sshd_without_include_gets_a_managed_block_on_top() {
+  export STUB_SSHD_NO_INCLUDE=1
+  printf 'Port 22\nUsePAM yes\n' >"$SSHD_CONFIG"
+  cp "$SSHD_CONFIG" "$SANDBOX/original"
+
+  configure_ssh >out 2>&1 || { cat out; fail "configure_ssh failed"; }
+
+  [[ "$(head -1 "$SSHD_CONFIG")" == "$BLOCK_BEGIN"* ]] || { cat "$SSHD_CONFIG"; fail "block must be first"; }
+  assert_contains "$SSHD_CONFIG" "PasswordAuthentication no"
+  assert_contains "$SSHD_CONFIG" "PubkeyAuthentication yes"
+  assert_contains "$SSHD_CONFIG" "$BLOCK_END"
+  assert_eq "$(cat "$SANDBOX/original")" "$(sed "1,/^$BLOCK_END/d" "$SSHD_CONFIG")" "rest of sshd_config"
+  assert_not_contains "$SSHD_CONFIG" "Include"
+  assert_no_file "$SSHD_DROPIN"
+  assert_same_file "$SANDBOX/original" "$SSHD_CONFIG.bak.$TIMESTAMP"
+  assert_called '^systemctl reload-or-restart ssh$'
+  assert_contains out "verified: password login is off"
+}
+
+test_managed_block_second_run_changes_nothing() {
+  export STUB_SSHD_NO_INCLUDE=1
+  printf 'Port 22\n' >"$SSHD_CONFIG"
+  configure_ssh >/dev/null 2>&1
+  configure_ssh >out 2>&1
+  assert_contains out "unchanged: $SSHD_CONFIG"
+  assert_eq 1 "$(grep -c "^$BLOCK_BEGIN" "$SSHD_CONFIG")" "managed blocks"
+  assert_eq 1 "$(grep -c '^systemctl reload' "$SANDBOX/calls.log")" "sshd reloads"
+}
+
+test_managed_block_is_replaced_not_duplicated() {
+  export STUB_SSHD_NO_INCLUDE=1
+  printf '%s\nPasswordAuthentication yes\n%s\nPort 22\n' "$BLOCK_BEGIN" "$BLOCK_END" >"$SSHD_CONFIG"
+  configure_ssh >/dev/null 2>&1
+  assert_eq 1 "$(grep -c "^$BLOCK_BEGIN" "$SSHD_CONFIG")" "managed blocks"
+  assert_not_contains "$SSHD_CONFIG" "PasswordAuthentication yes"
+  assert_contains "$SSHD_CONFIG" "PasswordAuthentication no"
+  assert_contains "$SSHD_CONFIG" "Port 22"
+}
+
+test_managed_block_rejected_by_sshd_is_rolled_back() {
+  export STUB_SSHD_NO_INCLUDE=1 STUB_SSHD_T_FAIL=1
+  printf 'Port 22\n' >"$SSHD_CONFIG"
+  if run_step out configure_ssh; then fail "expected configure_ssh to fail"; fi
+  assert_contains out "rolled back"
+  assert_eq "Port 22" "$(cat "$SSHD_CONFIG")" "sshd_config restored"
+  assert_no_file "$SSHD_DROPIN"
+  assert_not_called '^systemctl reload'
+}

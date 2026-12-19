@@ -1,8 +1,8 @@
 # shellcheck shell=bash
 # SC2016: stub bodies are single-quoted on purpose (they expand when the stub runs).
 # SC2034: variables set here are read by the sourced setup.sh.
-# SC2317: has_systemd is called by setup.sh.
-# shellcheck disable=SC2016,SC2034,SC2317
+# SC2317/SC2329 (newer shellcheck): has_systemd is called by setup.sh.
+# shellcheck disable=SC2016,SC2034,SC2317,SC2329
 #
 # Spec helpers: sandbox, command stubs and assertions.
 #
@@ -104,10 +104,20 @@ _write_stubs() {
   _stub install 'a=(); while (($#)); do case $1 in -o|-g) shift 2;; *) a+=("$1"); shift;; esac; done
 exec /usr/bin/install "${a[@]}"'
 
-  # sshd: behaviour set by STUB_SSHD_OLD (OpenSSH < 8.7), STUB_SSHD_T_FAIL, STUB_SSHD_PASSWORD
-  _stub sshd 'case "$*" in
+  # sshd: behaviour set by STUB_SSHD_OLD (OpenSSH < 8.7), STUB_SSHD_NO_INCLUDE (OpenSSH < 8.2:
+  # "Include" is a bad option), STUB_SSHD_T_FAIL, STUB_SSHD_PASSWORD. -t checks $STUB_SSHD_CONFIG.
+  _stub sshd 'no_include() { # file
+  [[ ${STUB_SSHD_NO_INCLUDE:-0} == 1 ]] && grep -qi "^[[:space:]]*Include" "$1" &&
+    { echo "$1: line 1: Bad configuration option: Include" >&2; return 0; }
+  return 1
+}
+case "$*" in
   "-t -o KbdInteractiveAuthentication=no") [[ ${STUB_SSHD_OLD:-0} == 1 ]] && exit 255; exit 0 ;;
-  -t) [[ ${STUB_SSHD_T_FAIL:-0} == 1 ]] && { echo "sshd: bad config" >&2; exit 255; }; exit 0 ;;
+  "-t -f "*) no_include "$3" && exit 255; exit 0 ;;
+  -t)
+    no_include "$STUB_SSHD_CONFIG" && exit 255
+    [[ ${STUB_SSHD_T_FAIL:-0} == 1 ]] && { echo "sshd: bad config" >&2; exit 255; }
+    exit 0 ;;
   -T) echo "passwordauthentication ${STUB_SSHD_PASSWORD:-no}" ;;
 esac'
 
@@ -186,6 +196,7 @@ spec_run_test() {
   SANDBOX="$1"
   local spec_file="$2" test_name="$3"
   export SANDBOX
+  export STUB_SSHD_CONFIG="$SANDBOX/etc/ssh/sshd_config"
 
   mkdir -p "$SANDBOX"/{home,bin,fixtures,tmp,etc/ssh/sshd_config.d,etc/sudoers.d,run/sshd}
   : >"$SANDBOX/calls.log"

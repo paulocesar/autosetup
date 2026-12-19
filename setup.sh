@@ -29,6 +29,9 @@ TIMESTAMP="$(date +%Y%m%d%H%M%S)"
 SSHD_CONFIG=/etc/ssh/sshd_config
 SSHD_DROPIN=/etc/ssh/sshd_config.d/00-autosetup.conf
 SSHD_PRIVSEP_DIR=/run/sshd
+# Marks the settings block written into sshd_config on OpenSSH < 8.2
+SSHD_BLOCK_BEGIN="# BEGIN autosetup (managed by setup.sh: key-only login)"
+SSHD_BLOCK_END="# END autosetup"
 SUDOERS_DIR=/etc/sudoers.d
 
 # Set by resolve_user
@@ -245,8 +248,37 @@ $kbd no
 PermitRootLogin prohibit-password
 SSHD
 
-  # Older sshd_config files (Debian <= 10) have no Include for sshd_config.d,
-  # so the drop-in would be silently ignored.
+  if sshd_supports_include; then
+    configure_sshd_dropin "$tmp"
+  else
+    configure_sshd_block "$tmp"
+  fi
+}
+
+# True unless sshd rejects "Include" (sshd_config only supports it from OpenSSH 8.2).
+sshd_supports_include() {
+  local probe out
+  make_tmp probe
+  printf 'Include %s.d/*.conf\n' "$probe" >"$probe"
+  out="$(sshd -t -f "$probe" 2>&1)" || true
+  ! grep -qi 'Bad configuration option: Include' <<<"$out"
+}
+
+# reload_sshd_and_verify: apply a validated config
+reload_sshd_and_verify() {
+  if has_systemd; then
+    systemctl reload-or-restart ssh
+    info "sshd reloaded"
+  fi
+  verify_sshd_password_off
+}
+
+# configure_sshd_dropin SETTINGS_FILE: OpenSSH >= 8.2, settings in sshd_config.d
+configure_sshd_dropin() {
+  local tmp="$1"
+
+  # Some sshd_config files (e.g. upgraded systems) have no Include for
+  # sshd_config.d, so the drop-in would be silently ignored.
   local cfg_backup=""
   if ! grep -Eqi '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config\.d/' "$SSHD_CONFIG"; then
     cfg_backup="$SSHD_CONFIG.bak.$TIMESTAMP"
@@ -274,12 +306,42 @@ SSHD
     die "sshd rejected the new configuration; it was rolled back"
   fi
   info "installed: $SSHD_DROPIN"
+  reload_sshd_and_verify
+}
 
-  if has_systemd; then
-    systemctl reload-or-restart ssh
-    info "sshd reloaded"
+# configure_sshd_block SETTINGS_FILE: OpenSSH < 8.2 has no Include, so the settings
+# go in a marked block at the top of sshd_config (the first value of an option wins).
+configure_sshd_block() {
+  local tmp="$1" new
+  make_tmp new
+  {
+    echo "$SSHD_BLOCK_BEGIN"
+    grep -v '^#' "$tmp"
+    echo "$SSHD_BLOCK_END"
+    # the rest of sshd_config, without an older managed block
+    # (matched by prefix, so blocks with older marker wording are replaced too)
+    awk -v b="# BEGIN autosetup" -v e="$SSHD_BLOCK_END" '
+      index($0, b) == 1 { skip = 1; next }
+      skip && index($0, e) == 1 { skip = 0; next }
+      !skip' "$SSHD_CONFIG"
+  } >"$new"
+
+  if cmp -s "$new" "$SSHD_CONFIG"; then
+    info "unchanged: $SSHD_CONFIG"
+    verify_sshd_password_off
+    return 0
   fi
-  verify_sshd_password_off
+
+  local cfg_backup="$SSHD_CONFIG.bak.$TIMESTAMP"
+  cp -p "$SSHD_CONFIG" "$cfg_backup"
+  cat "$new" >"$SSHD_CONFIG"   # keeps the file's owner and mode
+
+  if ! sshd -t; then
+    cp -p "$cfg_backup" "$SSHD_CONFIG"
+    die "sshd rejected the new configuration; it was rolled back"
+  fi
+  info "updated: $SSHD_CONFIG (settings block on top; backup: $cfg_backup)"
+  reload_sshd_and_verify
 }
 
 # Check that the effective sshd config really has password login off.

@@ -59,10 +59,15 @@ and `files/nvim/`, unless the user says it applies to one mode only.
      `PubkeyAuthentication yes`, `PermitRootLogin prohibit-password`.
    - Old OpenSSH (legacy servers): OpenSSH < 8.7 doesn't know
      `KbdInteractiveAuthentication`, so use `ChallengeResponseAuthentication` when
-     `sshd -t -o KbdInteractiveAuthentication=no` fails. If the main `sshd_config`
-     has no `Include /etc/ssh/sshd_config.d/*.conf` (Debian <= 10), add it at the top
-     (with a `.bak.<timestamp>` backup), since the drop-in is ignored otherwise. That
-     line is the only edit allowed in the main `sshd_config`.
+     `sshd -t -o KbdInteractiveAuthentication=no` fails.
+   - sshd_config only supports `Include` from OpenSSH 8.2 (Debian 10 has 7.9).
+     `sshd_supports_include` probes it with `sshd -t -f` on a tiny file.
+     - Supported: use the drop-in. If the main `sshd_config` lacks
+       `Include /etc/ssh/sshd_config.d/*.conf`, add it at the top (with a backup).
+     - Not supported: write the settings as a `# BEGIN autosetup` ... `# END autosetup`
+       block at the top of `sshd_config` (the first value of an option wins), replacing
+       any older block (matched by the `# BEGIN autosetup` prefix), with a backup.
+     These are the only edits allowed in the main `sshd_config`.
    - Check with `sshd -t`. On failure, roll back both files and stop. Then
      `systemctl enable --now ssh` and `systemctl reload-or-restart ssh`, then confirm
      `sshd -T` reports `passwordauthentication no` (warn if not).

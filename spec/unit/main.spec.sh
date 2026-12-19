@@ -7,7 +7,7 @@ run_main_args() { # outfile args...
   local out="$1"
   shift
   local status=0
-  # shellcheck disable=SC2317  # require_root is called by main
+  # shellcheck disable=SC2317,SC2329  # require_root is called by main
   ( require_root() { :; }; main "$@" ) >"$out" 2>&1 || status=$?
   return "$status"
 }
