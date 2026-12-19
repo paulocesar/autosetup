@@ -24,6 +24,7 @@
         Plug 'pangloss/vim-javascript'
         Plug 'isRuslan/vim-es6'
         Plug 'rust-lang/rust.vim'
+        Plug 'HerringtonDarkholme/yats.vim'
 
         " ALE checking
         Plug 'dense-analysis/ale'

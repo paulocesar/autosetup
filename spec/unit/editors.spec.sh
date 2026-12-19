@@ -206,3 +206,33 @@ test_vim_plugin_failure_is_only_a_warning() {
   configure_vim >/dev/null 2>&1
   [[ "${WARNINGS[*]}" == *":PlugInstall"* ]] || fail "expected a warning, got: ${WARNINGS[*]}"
 }
+
+# --- language support (all modes) --------------------------------------------
+# Supported languages: javascript, typescript, go, lua, html, css, json, xml, jsx.
+# Vim and Neovim ship syntax for all of them except TypeScript in Vim < 8.1.1486
+# (Debian 10), so both classic configs add yats.vim. The editors are checked for
+# real per language in spec/integration/in_container.sh.
+
+test_vim_and_modern_neovim_add_typescript_syntax() {
+  grep -qF "Plug 'HerringtonDarkholme/yats.vim'" "$REPO_DIR/files/vim/vimrc" ||
+    fail "files/vim/vimrc lacks yats.vim (TypeScript syntax for old Vim)"
+  grep -qF '"HerringtonDarkholme/yats.vim"' "$REPO_DIR/files/nvim/lua/plugins/languages.lua" ||
+    fail "files/nvim/lua/plugins/languages.lua lacks yats.vim"
+}
+
+test_experimental_installs_parsers_for_every_supported_language() {
+  # jsx is parsed by the javascript parser
+  local lang
+  for lang in javascript typescript go lua html css json xml; do
+    grep -qE "^\s+\"$lang\",( |$)" "$REPO_DIR/files/nvim-experimental/lua/plugins/languages.lua" ||
+      fail "experimental treesitter parsers lack $lang"
+  done
+}
+
+test_experimental_enables_language_servers_found_on_path() {
+  local server
+  for server in ts_ls eslint gopls lua_ls html cssls jsonls lemminx; do
+    grep -qF "\"$server\"" "$REPO_DIR/files/nvim-experimental/lua/plugins/lsp.lua" ||
+      fail "experimental lsp.lua does not enable $server"
+  done
+}

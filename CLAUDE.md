@@ -51,6 +51,11 @@ username is validated (it goes into a URL). Mode defaults to `modern`:
 `files/vim/vimrc` is the original `init.vim`, copied verbatim. A change to editor
 behaviour (options, mappings, plugins) must be made in **both** `files/vim/vimrc`
 and `files/nvim/`, unless the user says it applies to one mode only.
+**Supported languages** (every mode): javascript, typescript, go, lua, html, css,
+json, xml, jsx. `in_container.sh` opens a sample file of each and requires the right
+filetype with highlighting on (syntax, or treesitter in experimental/Neovim's Lua);
+a new language needs a sample there, a parser in experimental's `languages.lua`, and
+a syntax plugin in both classic configs if Vim 8.1 (Debian 10) lacks it.
 `files/nvim-experimental/` shares `init.lua` and `lua/config/{options,keymaps,commands,colors,lazy}.lua`
 with `files/nvim/` byte for byte (a spec checks it): change those in both trees. Its
 plugin specs are its own; keep the old mappings working there when changing plugins.
@@ -182,7 +187,8 @@ behaviour the same unless asked otherwise.
 - ALE fixers: the old `b:ale_fixers = ['eslint']` only applied to the first buffer;
   it is now `g:ale_fixers` for the javascript/typescript(+react) filetypes.
 - **Plugins carried over**: colorscheme-preview, vim-jsx, vim-jst, vim-javascript,
-  vim-es6, rust.vim, ALE (eslint fixer, completion off, `<leader>d/r/i` goto,
+  vim-es6, rust.vim, yats.vim (added later, in both configs: TypeScript syntax, which
+  Vim < 8.1.1486 on Debian 10 lacks), ALE (eslint fixer, completion off, `<leader>d/r/i` goto,
   `<leader>j/k` error nav), vim-airline + themes (`papercolor`, tabline on),
   tcomment_vim, vim-surround, vim-tmux-navigator (pairs with the tmux `C-h/j/k/l`
   bindings), NERDTree (`<C-t>` toggle, open on a directory argument, quit when it's the
@@ -256,7 +262,7 @@ someone out or overwrite their own config.
   throwaway `debian:13` (modern and experimental), `debian:11` and `debian:10` (legacy) containers:
   it runs setup.sh twice with `AUTHORIZED_KEYS_URL=file://...` (a generated test key),
   then checks sudo, a real key login over ssh, password login refused, zsh, the editor
-  starting cleanly, ownership, and that the second run changed nothing. Debian 10/11
+  starting cleanly, highlighting for each supported language, ownership, and that the second run changed nothing. Debian 10/11
   containers get `archive.debian.org` apt sources first (end of life). Needs
   Docker/Podman (not installed on this machine; CI runs it).
 - CI: `.github/workflows/specs.yml` runs shellcheck, the unit specs and the

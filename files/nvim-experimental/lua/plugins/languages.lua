@@ -6,8 +6,10 @@ local parsers = {
   "bash",
   "css",
   "embedded_template", -- EJS
+  "go",
+  "gomod",
   "html",
-  "javascript",
+  "javascript", -- also parses JSX
   "json",
   "lua",
   "markdown",
