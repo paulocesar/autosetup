@@ -20,7 +20,7 @@ machine-specific data: everything in the repo is world-readable.
 
 ## Modes
 
-`setup.sh <user> <github-user> [modern|legacy]` (`--help` prints usage).
+`setup.sh <user> <github-user> [modern|legacy|experimental]` (`--help` prints usage).
 `user` and `github-user` are required: no personal defaults in the script, and a lone
 `./setup.sh legacy` must fail rather than configure a user called "legacy". The GitHub
 username is validated (it goes into a URL). Mode defaults to `modern`:
@@ -31,16 +31,36 @@ username is validated (it goes into a URL). Mode defaults to `modern`:
   (`~/.vim/autoload/plug.vim`), runs `vim -E -s +PlugInstall +qall`, and sets
   `update-alternatives --set editor /usr/bin/vim.basic`. Every other step is the same.
   The README has a separate one-liner ending in `setup.sh paulo paulocesar legacy`.
+- **experimental**: modern Lua plugins (lualine, nvim-tree, telescope, nvim-surround,
+  built-in `gc`, nvim-treesitter `main`, native LSP via nvim-lspconfig + mason, blink.cmp)
+  from `files/nvim-experimental/`. Needs Neovim >= 0.12, so instead of the `neovim`
+  package `install_release_tools` installs pinned upstream releases of Neovim, the
+  tree-sitter CLI and lumen (`install_release`: download to a temp file, check the
+  sha256 pinned in `setup.sh` per architecture (x86_64, aarch64; `check_arch` rejects
+  others before anything changes), unpack in a staging dir under `$OPT_DIR`, move to
+  `$OPT_DIR/<name>-<version>`, link `$LOCAL_BIN/<name>`). Extra packages:
+  `build-essential ripgrep fd-find unzip`. Plugins and parsers install headless with
+  `$LOCAL_BIN/nvim` (`+Lazy! sync`, then `+TSInstallConfigured`); the editor is
+  `update-alternatives --install /usr/bin/editor editor /usr/local/bin/nvim 40` + `--set`.
+  To upgrade a release, change its version and both checksums (from the GitHub release
+  assets' `digest`). `install_nvim_config` renames `lua/config/*.lua` and
+  `lua/plugins/*.lua` files that the current mode doesn't ship to `*.bak.<timestamp>`,
+  so switching between modern and experimental never loads the other mode's plugins.
+  The README has a separate one-liner ending in `setup.sh paulo paulocesar experimental`.
 
 `files/vim/vimrc` is the original `init.vim`, copied verbatim. A change to editor
 behaviour (options, mappings, plugins) must be made in **both** `files/vim/vimrc`
 and `files/nvim/`, unless the user says it applies to one mode only.
+`files/nvim-experimental/` shares `init.lua` and `lua/config/{options,keymaps,commands,colors,lazy}.lua`
+with `files/nvim/` byte for byte (a spec checks it): change those in both trees. Its
+plugin specs are its own; keep the old mappings working there when changing plugins.
 
 ## What `setup.sh` must do
 
 1. **Base packages**:
    `apt install -y sudo git zsh tmux tmuxinator curl ca-certificates openssh-server`
-   plus `neovim` (modern) or `vim` (legacy)
+   plus `neovim` (modern), `vim` (legacy) or `build-essential ripgrep fd-find unzip`
+   (experimental, whose Neovim comes from upstream)
    (`curl` + `ca-certificates` for the HTTPS downloads, `openssh-server` for SSH).
    `setup.sh` does not touch apt sources: on end-of-life Debian (10, 11) the user must
    point them at `archive.debian.org` first (README explains how).
@@ -77,7 +97,7 @@ and `files/nvim/`, unless the user says it applies to one mode only.
      `sshd -T` reports `passwordauthentication no` (warn if not).
 4. **tmux**: install `files/tmux/.tmux.conf` to `~/.tmux.conf` and clone TPM
    (`https://github.com/tmux-plugins/tpm` → `~/.tmux/plugins/tpm`), which the config needs.
-5. **Editor**, by mode. Legacy: Vim (see "Modes"). Modern, **Neovim**: install the Lua config from `files/nvim/` to `~/.config/nvim/`
+5. **Editor**, by mode. Legacy: Vim; experimental: upstream Neovim (see "Modes"). Modern, **Neovim**: install the Lua config from `files/nvim/` to `~/.config/nvim/`
    (see "Neovim migration" below). Make it the system default editor
    without a prompt: `update-alternatives --set editor /usr/bin/nvim` (the
    non-interactive form of `update-alternatives --config editor`; the Debian
@@ -120,11 +140,13 @@ files/
     init.lua
     lua/config/{options,lazy,keymaps,autocmds,commands,colors}.lua
     lua/plugins/{languages,ale,ui,editing,navigation}.lua
+  nvim-experimental/         # experimental mode: shared lua/config/ + modern plugin specs
+    lua/plugins/{languages,lsp,completion,ui,editing,navigation}.lua
   vim/vimrc                  # legacy mode: verbatim copy of the original init.vim
 spec/
   check.sh                   # gate: shellcheck + unit specs (pre-commit hook, CI)
   run.sh, lib.sh             # unit spec runner (-k filter, -x) + sandbox/stubs/assertions
-  unit/*.spec.sh             # unit specs: args, os, packages, sudo, ssh, editors, zsh,
+  unit/*.spec.sh             # unit specs: args, os, packages, sudo, ssh, editors, releases, zsh,
                              #   main (whole runs), runner, check, hooks
   integration/               # run.sh (host) + in_container.sh (real install + checks)
 .githooks/pre-commit         # runs spec/check.sh -x, blocks red commits
@@ -166,7 +188,7 @@ behaviour the same unless asked otherwise.
   bindings), NERDTree (`<C-t>` toggle, open on a directory argument, quit when it's the
   last window), ctrlp (ignore `node_modules|DS_Store|.git`). Copilot stays disabled.
 - Replacing plugins with Lua-native ones (telescope, nvim-tree, LSP instead of ALE,
-  lualine) is out of scope unless the user asks.
+  lualine) is out of scope for modern mode; that is what experimental mode is for.
 - Plugins install on first launch, or headless from `setup.sh`:
   `runuser -u <user> -- nvim --headless "+Lazy! sync" +qa`.
 
@@ -224,11 +246,14 @@ someone out or overwrite their own config.
   (`$SANDBOX`, `HOME`, `TMPDIR`), puts stub commands first on `PATH` (each logs to
   `$SANDBOX/calls.log`), sources `setup.sh` (it only runs `main` when executed), and
   points its path variables (`SSHD_CONFIG`, `SSHD_DROPIN`, `SSHD_PRIVSEP_DIR`,
-  `SUDOERS_DIR`, `OS_RELEASE`, `TARGET_HOME`, ...) into the sandbox (a Debian 13 machine). Stub behaviour is set with
+  `SUDOERS_DIR`, `OS_RELEASE`, `TARGET_HOME`, `OPT_DIR`, `LOCAL_BIN`, `MACHINE_ARCH`, ...)
+  into the sandbox (a Debian 13 x86_64 machine). The curl stub serves fake release
+  archives whose binaries log as `opt-<name>`, and the pinned checksums are replaced
+  with the fixtures' sums. Stub behaviour is set with
   `STUB_*` env vars (see `spec/lib.sh`). Guard stubs (`sudo`, `useradd`, ...) fail any
   test that calls them.
 - `spec/integration/run.sh`: **integration specs**. `in_container.sh` runs inside
-  throwaway `debian:13` (modern), `debian:11` and `debian:10` (legacy) containers:
+  throwaway `debian:13` (modern and experimental), `debian:11` and `debian:10` (legacy) containers:
   it runs setup.sh twice with `AUTHORIZED_KEYS_URL=file://...` (a generated test key),
   then checks sudo, a real key login over ssh, password login refused, zsh, the editor
   starting cleanly, ownership, and that the second run changed nothing. Debian 10/11

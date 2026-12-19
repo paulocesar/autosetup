@@ -1,4 +1,6 @@
 # shellcheck shell=bash
+# SC2034: variables set here are read by the sourced setup.sh.
+# shellcheck disable=SC2034
 # Whole runs of main(), every step together (still fully stubbed and sandboxed).
 
 # main() requires root; in the sandbox we skip only that check. The subshell gives
@@ -50,6 +52,37 @@ test_full_legacy_run() {
   assert_called '^update-alternatives --set editor /usr/bin/vim\.basic$'
 }
 
+test_full_experimental_run() {
+  setup_main
+  run_main out experimental || { cat out; fail "experimental run failed"; }
+
+  assert_contains out "Done (experimental)"
+  assert_called '^apt-get install .* build-essential'
+  assert_not_called '^apt-get install .* neovim'
+  assert_file "$HOME/.config/nvim/init.lua"
+  assert_file "$HOME/.config/nvim/lua/plugins/lsp.lua"
+  assert_no_file "$HOME/.config/nvim/lua/plugins/ale.lua"
+  assert_no_file "$HOME/.vimrc"
+  [[ -x "$LOCAL_BIN/nvim" && -x "$LOCAL_BIN/tree-sitter" && -x "$LOCAL_BIN/lumen" ]] ||
+    fail "expected nvim, tree-sitter and lumen in $LOCAL_BIN"
+  assert_called "^update-alternatives --set editor $LOCAL_BIN/nvim$"
+}
+
+test_unsupported_architecture_stops_experimental_before_changing_anything() {
+  setup_main
+  MACHINE_ARCH=armv7l
+  if run_main out experimental; then fail "expected armv7l to fail"; fi
+  assert_contains out "unsupported architecture"
+  assert_not_called '^apt-get'
+}
+
+test_modern_and_legacy_do_not_need_a_supported_architecture() {
+  setup_main
+  MACHINE_ARCH=armv7l
+  run_main out || { cat out; fail "modern run failed on armv7l"; }
+  assert_not_called '^curl .*github.com/(neovim|tree-sitter|jnsahaj)/'
+}
+
 test_second_full_run_changes_nothing() {
   setup_main
   run_main out1 || { cat out1; fail "first run failed"; }
@@ -69,10 +102,21 @@ test_second_legacy_run_changes_nothing() {
   assert_not_contains out2 "backed up"
 }
 
+test_second_experimental_run_changes_nothing() {
+  setup_main
+  run_main out1 experimental || { cat out1; fail "first run failed"; }
+  run_main out2 experimental || { cat out2; fail "second run failed"; }
+  assert_not_contains out2 "installed:"
+  assert_not_contains out2 "updated:"
+  assert_not_contains out2 "linked:"
+  assert_not_contains out2 "backed up"
+}
+
 test_full_run_never_calls_forbidden_commands() {
   setup_main
   run_main out || true
   run_main out legacy || true
+  run_main out experimental || true
   assert_not_called '^(sudo|su|useradd|usermod|userdel|passwd|reboot|shutdown|mount) '
 }
 

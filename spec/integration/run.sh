@@ -6,7 +6,7 @@
 #
 # Usage:
 #   spec/integration/run.sh                     # all targets below
-#   spec/integration/run.sh debian:11 legacy    # one target
+#   spec/integration/run.sh debian:11 legacy    # one target (modern|legacy|experimental)
 #
 # CONTAINER_ENGINE=podman picks the engine (default: docker, else podman).
 #
@@ -16,6 +16,7 @@ REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 TARGETS=(
   "debian:13 modern"
+  "debian:13 experimental"   # upstream Neovim, tree-sitter CLI, lumen
   "debian:11 legacy"   # OpenSSH 8.4: ChallengeResponseAuthentication path
   "debian:10 legacy"   # sshd_config without Include; archived apt sources
 )
@@ -29,7 +30,7 @@ fi
 if [[ $# -eq 2 ]]; then
   TARGETS=("$1 $2")
 elif [[ $# -ne 0 ]]; then
-  echo "usage: $0 [image modern|legacy]" >&2
+  echo "usage: $0 [image modern|legacy|experimental]" >&2
   exit 1
 fi
 

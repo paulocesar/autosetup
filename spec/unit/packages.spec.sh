@@ -34,6 +34,19 @@ test_legacy_installs_vim_instead_of_neovim() {
   assert_not_called 'neovim'
 }
 
+test_experimental_installs_build_tools_but_no_debian_editor() {
+  # Neovim comes from the upstream release instead (Debian's is too old)
+  MODE=experimental
+  install_packages >/dev/null
+  assert_base_packages
+  local p
+  for p in build-essential ripgrep fd-find unzip; do
+    assert_called "^apt-get install .* $p( |$)"
+  done
+  assert_not_called 'neovim'
+  assert_not_called '^apt-get install .* vim( |$)'
+}
+
 test_apt_runs_non_interactively() {
   install_packages >/dev/null
   assert_eq noninteractive "$DEBIAN_FRONTEND"

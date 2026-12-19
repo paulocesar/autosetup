@@ -22,6 +22,7 @@ jobs:
       matrix:
         include:
           - { image: "debian:13", mode: modern }
+          - { image: "debian:13", mode: experimental }
           - { image: "debian:11", mode: legacy }
           - { image: "debian:10", mode: legacy }
     steps:

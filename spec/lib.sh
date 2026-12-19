@@ -121,7 +121,8 @@ case "$*" in
   -T) echo "passwordauthentication ${STUB_SSHD_PASSWORD:-no}" ;;
 esac'
 
-  # curl: serve fixtures by URL. STUB_CURL_FAIL=keys|plug|omz makes that download fail;
+  # curl: serve fixtures by URL. STUB_CURL_FAIL=<kind> (keys, plug, omz, nvim, treesitter,
+  # lumen) makes that download fail;
   # with STUB_CURL_PARTIAL=1 it first writes a cut-off file (like a reset connection).
   # STUB_CURL_TRUNCATE=<kind> "succeeds" (exit 0) but delivers only part of the file.
   _stub curl 'out="" url=""
@@ -130,6 +131,9 @@ case $url in
   *.keys) kind=keys ;;
   */plug.vim) kind=plug ;;
   */install.sh) kind=omz ;;
+  */nvim-linux-*.tar.gz) kind=nvim ;;
+  */tree-sitter-linux-*.gz) kind=treesitter ;;
+  */lumen-*-unknown-linux-gnu.tar.gz) kind=lumen ;;
   *) echo "curl stub: unexpected URL $url" >&2; exit 2 ;;
 esac
 src="$SANDBOX/fixtures/$kind"
@@ -185,7 +189,25 @@ mkdir -p "$HOME/.oh-my-zsh"
 echo "RUNZSH=$RUNZSH CHSH=$CHSH args=$*" >"$HOME/.omz-installer-called"
 echo 'export ZSH="$HOME/.oh-my-zsh"' >"$HOME/.zshrc"
 OMZ
+
+  # upstream release archives (experimental mode). Their binaries log their calls like
+  # stubs do, as opt-<name>, so specs can tell them from the Debian-package stubs.
+  local rel="$SANDBOX/release"
+  fake_bin() { # path name
+    mkdir -p "$(dirname "$1")"
+    printf '#!/usr/bin/env bash\necho "opt-%s $*" >>"$SANDBOX/calls.log"\nexit "${STUB_EDITOR_EXIT:-0}"\n' "$2" >"$1"
+    chmod +x "$1"
+  }
+  fake_bin "$rel/nvim/nvim-linux-x86_64/bin/nvim" nvim
+  tar -czf "$fx/nvim" -C "$rel/nvim" nvim-linux-x86_64
+  fake_bin "$rel/tree-sitter" tree-sitter
+  gzip -c "$rel/tree-sitter" >"$fx/treesitter"
+  fake_bin "$rel/lumen/lumen" lumen
+  tar -czf "$fx/lumen" -C "$rel/lumen" lumen
 }
+
+# sha256 of a fixture (the pinned checksums in setup.sh are replaced with these)
+fixture_sha256() { sha256sum "$SANDBOX/fixtures/$1" | cut -d' ' -f1; }
 
 # ---------------------------------------------------------------------------
 # sandbox
@@ -228,6 +250,15 @@ spec_run_test() {
   SSHD_PRIVSEP_DIR="$SANDBOX/run/sshd"
   SUDOERS_DIR="$SANDBOX/etc/sudoers.d"
   OS_RELEASE="$SANDBOX/etc/os-release"
+  OPT_DIR="$SANDBOX/opt"
+  LOCAL_BIN="$SANDBOX/usr/local/bin"
+  MACHINE_ARCH=x86_64
+  local arch
+  for arch in x86_64 aarch64; do
+    NVIM_SHA256["$arch"]="$(fixture_sha256 nvim)"
+    TREE_SITTER_SHA256["$arch"]="$(fixture_sha256 treesitter)"
+    LUMEN_SHA256["$arch"]="$(fixture_sha256 lumen)"
+  done
   has_systemd() { true; }
 
   # shellcheck source=/dev/null
