@@ -199,6 +199,9 @@ someone out or overwrite their own config.
   changes the system stubbed.
 - When `setup.sh` gains a new system path or command, make it a variable or add a stub
   **before** a spec exercises it. Guard stubs (`sudo`, `useradd`, ...) must stay.
+- Specs must not depend on the host either: anything `setup.sh` reads from the system
+  (`OS_RELEASE`, `SSHD_CONFIG`, ...) comes from the sandbox, so results are the same on
+  this Debian machine and on CI's Ubuntu runner.
 - Don't install packages or edit `~` or `/etc` to make specs run; unpack tools into a
   temporary directory instead, or ask the developer.
 - After adding specs that touch a new area, check that nothing outside the sandbox
@@ -215,7 +218,7 @@ someone out or overwrite their own config.
   (`$SANDBOX`, `HOME`, `TMPDIR`), puts stub commands first on `PATH` (each logs to
   `$SANDBOX/calls.log`), sources `setup.sh` (it only runs `main` when executed), and
   points its path variables (`SSHD_CONFIG`, `SSHD_DROPIN`, `SSHD_PRIVSEP_DIR`,
-  `SUDOERS_DIR`, `TARGET_HOME`, ...) into the sandbox. Stub behaviour is set with
+  `SUDOERS_DIR`, `OS_RELEASE`, `TARGET_HOME`, ...) into the sandbox (a Debian 13 machine). Stub behaviour is set with
   `STUB_*` env vars (see `spec/lib.sh`). Guard stubs (`sudo`, `useradd`, ...) fail any
   test that calls them.
 - `spec/integration/run.sh`: **integration specs**. `in_container.sh` runs inside

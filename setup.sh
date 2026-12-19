@@ -33,6 +33,7 @@ SSHD_PRIVSEP_DIR=/run/sshd
 SSHD_BLOCK_BEGIN="# BEGIN autosetup (managed by setup.sh: key-only login)"
 SSHD_BLOCK_END="# END autosetup"
 SUDOERS_DIR=/etc/sudoers.d
+OS_RELEASE=/etc/os-release
 
 # Set by resolve_user
 TARGET_HOME=""
@@ -131,7 +132,7 @@ require_root() {
 }
 
 check_os() {
-  if [[ -r /etc/os-release ]] && grep -q '^ID=debian' /etc/os-release; then
+  if [[ -r "$OS_RELEASE" ]] && grep -q '^ID=debian' "$OS_RELEASE"; then
     return 0
   fi
   warn "this does not look like Debian; continuing anyway"

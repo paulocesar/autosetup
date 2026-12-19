@@ -207,6 +207,9 @@ spec_run_test() {
   _write_stubs
   _write_fixtures
 
+  # the sandbox is a Debian 13 machine, whatever the host is (CI runs on Ubuntu)
+  printf 'PRETTY_NAME="Debian GNU/Linux 13 (trixie)"\nID=debian\nVERSION_ID="13"\n' >"$SANDBOX/etc/os-release"
+
   # a current Debian sshd_config already includes the drop-in directory
   printf 'Include /etc/ssh/sshd_config.d/*.conf\nUsePAM yes\n' >"$SANDBOX/etc/ssh/sshd_config"
 
@@ -224,6 +227,7 @@ spec_run_test() {
   SSHD_DROPIN="$SANDBOX/etc/ssh/sshd_config.d/00-autosetup.conf"
   SSHD_PRIVSEP_DIR="$SANDBOX/run/sshd"
   SUDOERS_DIR="$SANDBOX/etc/sudoers.d"
+  OS_RELEASE="$SANDBOX/etc/os-release"
   has_systemd() { true; }
 
   # shellcheck source=/dev/null
