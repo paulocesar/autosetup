@@ -3,16 +3,24 @@
 # autosetup: configure a fresh Debian machine for development.
 # Run as root. Safe to run more than once. See README.md.
 #
+# Usage: setup.sh [modern|legacy]
+#   modern  (default) Neovim with the Lua config in files/nvim
+#   legacy  Vim with the vimscript config in files/vim/vimrc, for old servers
+#           whose Neovim is too old for the Lua config
+#
 set -euo pipefail
 
 TARGET_USER="${TARGET_USER:-paulo}"        # local user to configure
 GITHUB_USER="${GITHUB_USER:-paulocesar}"   # GitHub account whose public keys may log in over SSH
 
-PACKAGES=(sudo git zsh neovim tmux tmuxinator curl ca-certificates openssh-server)
+PACKAGES=(sudo git zsh tmux tmuxinator curl ca-certificates openssh-server)
+
+MODE="modern"   # set by parse_args: modern (Neovim) or legacy (Vim)
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FILES_DIR="$SCRIPT_DIR/files"
 TIMESTAMP="$(date +%Y%m%d%H%M%S)"
+SSHD_CONFIG=/etc/ssh/sshd_config
 SSHD_DROPIN=/etc/ssh/sshd_config.d/00-autosetup.conf
 
 # Set by resolve_user
@@ -72,6 +80,27 @@ install_file() {
 # checks
 # ---------------------------------------------------------------------------
 
+usage() {
+  cat <<USAGE
+Usage: $0 [modern|legacy]
+
+  modern   (default) install Neovim with the Lua config
+  legacy   install Vim with the vimscript config (for old servers)
+
+Environment: TARGET_USER (default paulo), GITHUB_USER (default paulocesar)
+USAGE
+}
+
+parse_args() {
+  [[ $# -le 1 ]] || { usage >&2; die "too many arguments"; }
+  case "${1:-modern}" in
+    modern) MODE=modern ;;
+    legacy) MODE=legacy ;;
+    -h | --help) usage; exit 0 ;;
+    *) usage >&2; die "unknown option: $1" ;;
+  esac
+}
+
 require_root() {
   [[ $EUID -eq 0 ]] || die "run as root (e.g. 'su -' then run this script, or 'sudo $0')"
 }
@@ -98,6 +127,7 @@ resolve_user() {
 # ---------------------------------------------------------------------------
 
 install_packages() {
+  if [[ $MODE == legacy ]]; then PACKAGES+=(vim); else PACKAGES+=(neovim); fi
   log "Installing packages: ${PACKAGES[*]}"
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -q
@@ -174,31 +204,50 @@ configure_ssh() {
     return 0
   fi
 
+  mkdir -p /run/sshd /etc/ssh/sshd_config.d   # sshd -t needs /run/sshd
+
+  # OpenSSH < 8.7 (Debian <= 11) only knows the old name of this option
+  local kbd=KbdInteractiveAuthentication
+  if ! sshd -t -o KbdInteractiveAuthentication=no >/dev/null 2>&1; then
+    kbd=ChallengeResponseAuthentication
+  fi
+
   local tmp
   make_tmp tmp
-  cat >"$tmp" <<'EOF'
+  cat >"$tmp" <<SSHD
 # Managed by autosetup (setup.sh). Only public-key logins are allowed.
 PubkeyAuthentication yes
 PasswordAuthentication no
-KbdInteractiveAuthentication no
+$kbd no
 PermitRootLogin prohibit-password
-EOF
+SSHD
 
-  if [[ -f "$SSHD_DROPIN" ]] && cmp -s "$tmp" "$SSHD_DROPIN"; then
+  # Older sshd_config files (Debian <= 10) have no Include for sshd_config.d,
+  # so the drop-in would be silently ignored.
+  local cfg_backup=""
+  if ! grep -Eqi '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config\.d/' "$SSHD_CONFIG"; then
+    cfg_backup="$SSHD_CONFIG.bak.$TIMESTAMP"
+    cp -p "$SSHD_CONFIG" "$cfg_backup"
+    { echo "Include /etc/ssh/sshd_config.d/*.conf"; cat "$cfg_backup"; } >"$SSHD_CONFIG"
+    info "added 'Include /etc/ssh/sshd_config.d/*.conf' to $SSHD_CONFIG (backup: $cfg_backup)"
+  fi
+
+  if [[ -z "$cfg_backup" && -f "$SSHD_DROPIN" ]] && cmp -s "$tmp" "$SSHD_DROPIN"; then
     info "unchanged: $SSHD_DROPIN"
+    verify_sshd_password_off
     return 0
   fi
 
-  local backup=""
+  local dropin_backup=""
   if [[ -f "$SSHD_DROPIN" ]]; then
-    make_tmp backup
-    cp -p "$SSHD_DROPIN" "$backup"
+    make_tmp dropin_backup
+    cp -p "$SSHD_DROPIN" "$dropin_backup"
   fi
   install -m 0644 -o root -g root "$tmp" "$SSHD_DROPIN"
 
-  mkdir -p /run/sshd   # sshd -t needs the privilege separation dir
   if ! sshd -t; then
-    if [[ -n "$backup" ]]; then cp -p "$backup" "$SSHD_DROPIN"; else rm -f "$SSHD_DROPIN"; fi
+    if [[ -n "$dropin_backup" ]]; then cp -p "$dropin_backup" "$SSHD_DROPIN"; else rm -f "$SSHD_DROPIN"; fi
+    if [[ -n "$cfg_backup" ]]; then cp -p "$cfg_backup" "$SSHD_CONFIG"; fi
     die "sshd rejected the new configuration; it was rolled back"
   fi
   info "installed: $SSHD_DROPIN"
@@ -206,6 +255,16 @@ EOF
   if has_systemd; then
     systemctl reload-or-restart ssh
     info "sshd reloaded"
+  fi
+  verify_sshd_password_off
+}
+
+# Check that the effective sshd config really has password login off.
+verify_sshd_password_off() {
+  if sshd -T 2>/dev/null | grep -qx 'passwordauthentication no'; then
+    info "verified: password login is off"
+  else
+    warn "sshd still allows password login; look for an earlier PasswordAuthentication line in $SSHD_CONFIG or /etc/ssh/sshd_config.d/"
   fi
 }
 
@@ -245,9 +304,46 @@ configure_neovim() {
     warn "Neovim plugin install failed; open nvim and run :Lazy sync"
   fi
 
-  log "Setting Neovim as the default editor"
-  update-alternatives --set editor /usr/bin/nvim >/dev/null
-  info "editor -> /usr/bin/nvim"
+  set_default_editor /usr/bin/nvim
+}
+
+# True if $1 is a complete plug.vim (a cut-off download lacks its last line).
+plug_vim_ok() { [[ -f "$1" ]] && tail -n 5 "$1" | grep -q 'unlet s:cpo_save'; }
+
+configure_vim() {
+  log "Configuring Vim (legacy)"
+  install_file "$FILES_DIR/vim/vimrc" "$TARGET_HOME/.vimrc" 0644
+  as_user mkdir -p "$TARGET_HOME/.tmp"   # swap/undo/backup dir used by the config
+
+  local plug="$TARGET_HOME/.vim/autoload/plug.vim"
+  if plug_vim_ok "$plug"; then
+    info "vim-plug already installed"
+  else
+    # download to a temp file first so a failed download never leaves a broken plug.vim
+    local plug_tmp
+    make_tmp plug_tmp
+    curl -fsSL --retry 3 --connect-timeout 10 -o "$plug_tmp" \
+      https://raw.githubusercontent.com/junegunn/vim-plug/master/plug.vim ||
+      die "could not download vim-plug"
+    plug_vim_ok "$plug_tmp" || die "downloaded vim-plug is incomplete; run setup.sh again"
+    as_user mkdir -p "$(dirname "$plug")"
+    [[ -e "$plug" ]] && info "replacing incomplete $plug"
+    install -m 0644 -o "$TARGET_USER" -g "$TARGET_GROUP" "$plug_tmp" "$plug"
+    info "installed vim-plug: $plug"
+  fi
+
+  info "installing plugins (vim-plug)"
+  if ! as_user vim -E -s -i NONE -u "$TARGET_HOME/.vimrc" +PlugInstall +qall >/dev/null 2>&1; then
+    warn "Vim plugin install failed; open vim and run :PlugInstall"
+  fi
+
+  set_default_editor /usr/bin/vim.basic
+}
+
+set_default_editor() {
+  log "Setting $1 as the default editor"
+  update-alternatives --set editor "$1" >/dev/null
+  info "editor -> $1"
 }
 
 configure_zsh() {
@@ -281,6 +377,7 @@ configure_zsh() {
 # ---------------------------------------------------------------------------
 
 main() {
+  parse_args "$@"
   require_root
   check_os
   resolve_user
@@ -289,7 +386,11 @@ main() {
   configure_sudo
   configure_ssh
   configure_tmux
-  configure_neovim
+  if [[ $MODE == legacy ]]; then
+    configure_vim
+  else
+    configure_neovim
+  fi
   configure_zsh
 
   echo
@@ -297,7 +398,7 @@ main() {
     log "Done, with warnings:"
     printf '    - %s\n' "${WARNINGS[@]}"
   else
-    log "Done. Log in again as '$TARGET_USER' to start using zsh."
+    log "Done ($MODE). Log in again as '$TARGET_USER' to start using zsh."
   fi
 }
 

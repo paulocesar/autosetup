@@ -17,6 +17,21 @@ from any cwd, and running it again over an existing clone must be safe.
 the same change. Never commit secrets, private keys or
 machine-specific data: everything in the repo is world-readable.
 
+## Modes
+
+`setup.sh [modern|legacy]` (no argument = `modern`; `--help` prints usage):
+
+- **modern**: Neovim + the Lua config in `files/nvim/`.
+- **legacy**: for old servers whose Neovim is too old for the Lua config. Installs
+  the `vim` package and `files/vim/vimrc` as `~/.vimrc` with vim-plug
+  (`~/.vim/autoload/plug.vim`), runs `vim -E -s +PlugInstall +qall`, and sets
+  `update-alternatives --set editor /usr/bin/vim.basic`. Every other step is the same.
+  The README has a separate one-liner ending in `setup.sh legacy`.
+
+`files/vim/vimrc` is the original `init.vim`, copied verbatim. A change to editor
+behaviour (options, mappings, plugins) must be made in **both** `files/vim/vimrc`
+and `files/nvim/`, unless the user says it applies to one mode only.
+
 ## What `setup.sh` must do
 
 1. **Base packages**:
@@ -36,14 +51,21 @@ machine-specific data: everything in the repo is world-readable.
      keys, **abort the SSH hardening** (keep the current `authorized_keys` and leave
      password auth alone) and print a clear error. Merge with any keys already in
      `authorized_keys` and drop duplicates; don't wipe them.
-   - Put the hardening in a drop-in, `/etc/ssh/sshd_config.d/00-autosetup.conf`;
-     don't edit the main `sshd_config`:
+   - Put the hardening in a drop-in, `/etc/ssh/sshd_config.d/00-autosetup.conf`:
      `PasswordAuthentication no`, `KbdInteractiveAuthentication no`,
      `PubkeyAuthentication yes`, `PermitRootLogin prohibit-password`.
-   - Check with `sshd -t`, then `systemctl enable --now ssh` and `systemctl restart ssh`.
+   - Old OpenSSH (legacy servers): OpenSSH < 8.7 doesn't know
+     `KbdInteractiveAuthentication`, so use `ChallengeResponseAuthentication` when
+     `sshd -t -o KbdInteractiveAuthentication=no` fails. If the main `sshd_config`
+     has no `Include /etc/ssh/sshd_config.d/*.conf` (Debian <= 10), add it at the top
+     (with a `.bak.<timestamp>` backup), since the drop-in is ignored otherwise. That
+     line is the only edit allowed in the main `sshd_config`.
+   - Check with `sshd -t`. On failure, roll back both files and stop. Then
+     `systemctl enable --now ssh` and `systemctl reload-or-restart ssh`, then confirm
+     `sshd -T` reports `passwordauthentication no` (warn if not).
 4. **tmux**: install `files/tmux/.tmux.conf` to `~/.tmux.conf` and clone TPM
    (`https://github.com/tmux-plugins/tpm` → `~/.tmux/plugins/tpm`), which the config needs.
-5. **Neovim**: install the Lua config from `files/nvim/` to `~/.config/nvim/`
+5. **Editor**, by mode. Legacy: Vim (see "Modes"). Modern, **Neovim**: install the Lua config from `files/nvim/` to `~/.config/nvim/`
    (see "Neovim migration" below). Make it the system default editor
    without a prompt: `update-alternatives --set editor /usr/bin/nvim` (the
    non-interactive form of `update-alternatives --config editor`; the Debian
@@ -66,6 +88,9 @@ machine-specific data: everything in the repo is world-readable.
 - Paths are relative to the script's own location (`SCRIPT_DIR`), never to the cwd.
 - Keep the user name in one variable (`TARGET_USER=paulo`) at the top of the script.
 - Check with `shellcheck setup.sh` and `bash -n setup.sh`.
+- Downloads that get installed as files (vim-plug, keys, installers) go to a temp
+  file first and are checked before being moved into place, so a cut-off download
+  never leaves a broken file behind that later runs treat as installed.
 - Never lock out SSH: valid keys from GitHub are in `authorized_keys` and `sshd -t`
   passes before password auth is turned off and sshd restarts.
 
@@ -80,6 +105,7 @@ files/
     init.lua
     lua/config/{options,lazy,keymaps,autocmds,commands,colors}.lua
     lua/plugins/{languages,ale,ui,editing,navigation}.lua
+  vim/vimrc                  # legacy mode: verbatim copy of the original init.vim
 ```
 
 The source files on this machine are the reference. When they change, copy them
@@ -128,4 +154,6 @@ steps with `runuser`/`install`/`chsh` replaced by shell functions, against a san
 `TARGET_HOME`. Full runs: test on a throwaway Debian 13 VM or container, never on this machine directly, because the
 script changes sshd and sudoers. Check: `ssh` with the key works, password login is
 refused, `sudo -n true` works as `paulo`, `nvim` starts with no errors, and running
-`setup.sh` a second time changes nothing.
+`setup.sh` a second time changes nothing. For legacy mode, also test `setup.sh legacy`
+on an old Debian (e.g. 10 or 11) VM: `vim` starts with no errors and the SSH
+checks above still hold.
