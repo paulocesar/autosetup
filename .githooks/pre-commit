@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+#
+# Blocks the commit while lint or unit specs are red (TDD: commit only on green).
+# Enable once per clone:  git config core.hooksPath .githooks
+#
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if ! "$REPO_DIR/spec/check.sh" -x; then
+  echo >&2
+  echo "commit blocked: make the specs green first (spec/check.sh)" >&2
+  exit 1
+fi

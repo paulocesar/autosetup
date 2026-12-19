@@ -70,7 +70,8 @@ files/
     lua/config/     # options, lazy (plugin manager), keymaps, autocmds, commands, colors
     lua/plugins/    # plugin specs: languages, ale, ui, editing, navigation
   vim/vimrc         # legacy mode: the original vimscript config, installed as ~/.vimrc
-spec/               # unit + integration specs (see Testing)
+spec/               # unit + integration specs, check.sh gate (see Testing)
+.githooks/          # pre-commit hook: blocks commits while specs are red
 ```
 
 ## Customizing
@@ -90,8 +91,11 @@ machine**. The specs in `spec/` test it without touching the machine they run on
 **Unit specs**: fast, offline, no root (they refuse to run as root):
 
 ```sh
-spec/run.sh                          # all specs
+spec/check.sh                        # shellcheck + all unit specs (run before committing)
+spec/run.sh                          # all unit specs
 spec/run.sh spec/unit/ssh.spec.sh    # one file
+spec/run.sh -k 'rollback|include'    # only tests whose name matches
+spec/run.sh -x                       # stop at the first failure
 ```
 
 Each test sources `setup.sh` into a throwaway sandbox directory. Every command that
@@ -110,3 +114,13 @@ spec/integration/run.sh debian:11 legacy    # one target
 
 They need Docker or Podman (`CONTAINER_ENGINE=podman` to choose) and network access.
 Both suites run on every push in GitHub Actions (`.github/workflows/specs.yml`).
+
+### Contributing: test-first
+
+Changes are made test-driven: write a failing spec, make it pass, refactor, and
+commit only when `spec/check.sh` is green. Turn on the pre-commit hook, which blocks
+commits while lint or specs fail:
+
+```sh
+git config core.hooksPath .githooks
+```

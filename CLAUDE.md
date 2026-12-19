@@ -107,7 +107,8 @@ files/
     lua/plugins/{languages,ale,ui,editing,navigation}.lua
   vim/vimrc                  # legacy mode: verbatim copy of the original init.vim
 spec/
-  run.sh, lib.sh             # unit spec runner + sandbox/stubs/assertions
+  check.sh                   # gate: shellcheck + unit specs (pre-commit hook, CI)
+  run.sh, lib.sh             # unit spec runner (-k filter, -x) + sandbox/stubs/assertions
   unit/*.spec.sh             # unit specs (args, packages, sudo, ssh, editors, zsh, main)
   integration/               # run.sh (host) + in_container.sh (real install + checks)
 .github/workflows/specs.yml  # CI: shellcheck, unit specs, integration matrix
@@ -152,11 +153,33 @@ behaviour the same unless asked otherwise.
 - Plugins install on first launch, or headless from `setup.sh`:
   `runuser -u paulo -- nvim --headless "+Lazy! sync" +qa`.
 
+## Test-driven development (required)
+
+Every change, feature or bug fix, is made test-first:
+
+1. **Red**: write or extend a spec in `spec/unit/<area>.spec.sh` that describes the
+   new behaviour, run it, and confirm it fails *for the expected reason* (not a typo
+   or a missing file). Expect-failure tests (`if run_step ...; then fail`) pass
+   trivially while the code is missing; check they are meaningful once it exists.
+2. **Green**: make the smallest change to `setup.sh` (or the files) that passes it.
+3. **Refactor** with the suite green, then run `spec/check.sh` (shellcheck + all
+   unit specs) before reporting done. Never commit on red.
+
+Quick loop while working: `spec/run.sh -k 'regex' [spec files]` runs matching tests
+only; `-x` stops at the first failure. Bug reports start with a spec that reproduces
+the bug. If behaviour can only be checked end-to-end (real sshd, apt, editors),
+extend `spec/integration/in_container.sh` as well; CI runs it.
+
+The pre-commit hook (`.githooks/pre-commit`, enable with
+`git config core.hooksPath .githooks`) runs `spec/check.sh -x` and blocks red commits.
+
 ## Testing
 
 Never run `setup.sh` on this machine: it changes sshd and sudoers. Use the specs:
 
-- `spec/run.sh`: **unit specs**, offline, as a normal user (the runner refuses root).
+- `spec/check.sh`: shellcheck + unit specs, the gate before committing (and in CI).
+  Without shellcheck it only warns locally; `SHELLCHECK=/path` picks a binary.
+- `spec/run.sh [-k REGEX] [-x] [files]`: **unit specs**, offline, as a normal user (the runner refuses root).
   `spec/lib.sh` gives each `test_*` function its own bash process and sandbox
   (`$SANDBOX`, `HOME`, `TMPDIR`), puts stub commands first on `PATH` (each logs to
   `$SANDBOX/calls.log`), sources `setup.sh` (it only runs `main` when executed), and
@@ -176,6 +199,6 @@ Never run `setup.sh` on this machine: it changes sshd and sudoers. Use the specs
 When changing `setup.sh`:
 - add or update specs for the change; new system paths become variables so the
   sandbox can redirect them;
-- run `spec/run.sh` and `shellcheck -x setup.sh spec/*.sh spec/unit/*.sh spec/integration/*.sh`;
+- follow the TDD steps above and finish with `spec/check.sh`;
 - a spec is only useful if it fails when the behaviour breaks: when adding one, break
   `setup.sh` in a scratch copy and confirm the spec catches it.

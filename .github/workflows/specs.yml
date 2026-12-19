@@ -7,14 +7,12 @@ on:
 
 jobs:
   unit:
-    name: unit specs + shellcheck
+    name: shellcheck + unit specs
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: shellcheck
-        run: shellcheck -x setup.sh spec/*.sh spec/unit/*.sh spec/integration/*.sh
-      - name: unit specs
-        run: spec/run.sh
+      - name: spec/check.sh (shellcheck is required here, CI=true)
+        run: spec/check.sh
 
   integration:
     name: integration (${{ matrix.image }}, ${{ matrix.mode }})
