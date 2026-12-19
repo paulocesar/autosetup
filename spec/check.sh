@@ -14,7 +14,7 @@ SHELLCHECK="${SHELLCHECK:-shellcheck}"
 
 cd "$REPO_DIR" || exit 1
 
-scripts=(setup.sh spec/*.sh spec/unit/*.sh spec/integration/*.sh)
+scripts=(setup.sh setup-vim.sh setup-nodejs.sh spec/*.sh spec/unit/*.sh spec/integration/*.sh)
 
 if command -v "$SHELLCHECK" >/dev/null; then
   echo "==> shellcheck"

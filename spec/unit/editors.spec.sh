@@ -236,3 +236,11 @@ test_experimental_enables_language_servers_found_on_path() {
       fail "experimental lsp.lua does not enable $server"
   done
 }
+
+test_experimental_keeps_its_parsers_out_of_the_shared_site_dir() {
+  # parsers built by the tree-sitter CLI are too new for Debian's Neovim 0.10, which
+  # also searches ~/.local/share/nvim/site, so experimental installs them elsewhere
+  grep -qE 'install_dir = vim\.fn\.stdpath\("data"\) \.\. "/treesitter"' \
+    "$REPO_DIR/files/nvim-experimental/lua/plugins/languages.lua" ||
+    fail "experimental nvim-treesitter should install into stdpath('data')/treesitter"
+}

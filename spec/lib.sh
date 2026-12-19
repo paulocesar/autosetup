@@ -130,6 +130,7 @@ while (($#)); do case $1 in -o) out=$2; shift 2;; http*|file:*) url=$1; shift;; 
 case $url in
   *.keys) kind=keys ;;
   */plug.vim) kind=plug ;;
+  */nvm-sh/nvm/*/install.sh) kind=nvm ;;
   */install.sh) kind=omz ;;
   */nvim-linux-*.tar.gz) kind=nvim ;;
   */tree-sitter-linux-*.gz) kind=treesitter ;;
@@ -206,6 +207,24 @@ OMZ
   tar -czf "$fx/lumen" -C "$rel/lumen" lumen
 }
 
+# nvm installer (setup-nodejs.sh): like the real one, it refuses a $NVM_DIR that
+# does not exist and honours PROFILE=/dev/null. Its nvm function logs its calls;
+# `nvm --version` prints $STUB_NVM_VERSION and STUB_NVM_EXIT makes nvm fail.
+_write_nvm_fixture() {
+  cat >"$SANDBOX/fixtures/nvm" <<'NVM'
+[ -d "$NVM_DIR" ] || { echo "You have \$NVM_DIR set to \"$NVM_DIR\", but that directory does not exist." >&2; exit 1; }
+echo "PROFILE=$PROFILE NVM_DIR=$NVM_DIR" >"$HOME/.nvm-installer-called"
+[ "$PROFILE" = /dev/null ] || echo 'export NVM_DIR=installer-edit' >>"$HOME/.bashrc"
+cat >"$NVM_DIR/nvm.sh" <<'EOS'
+nvm() {
+  echo "nvm $*" >>"$SANDBOX/calls.log"
+  [ "$1" = --version ] && echo "$STUB_NVM_VERSION"
+  return "${STUB_NVM_EXIT:-0}"
+}
+EOS
+NVM
+}
+
 # sha256 of a fixture (the pinned checksums in setup.sh are replaced with these)
 fixture_sha256() { sha256sum "$SANDBOX/fixtures/$1" | cut -d' ' -f1; }
 
@@ -228,6 +247,7 @@ spec_run_test() {
   export PATH="$SANDBOX/bin:$PATH:/usr/sbin:/sbin"
   _write_stubs
   _write_fixtures
+  _write_nvm_fixture
 
   # the sandbox is a Debian 13 machine, whatever the host is (CI runs on Ubuntu)
   printf 'PRETTY_NAME="Debian GNU/Linux 13 (trixie)"\nID=debian\nVERSION_ID="13"\n' >"$SANDBOX/etc/os-release"
@@ -239,6 +259,12 @@ spec_run_test() {
   set -euo pipefail
   # shellcheck source=/dev/null
   source "$REPO_DIR/setup.sh"
+  # the separate scripts (they only run their main when executed, too)
+  local script
+  for script in setup-vim.sh setup-nodejs.sh; do
+    # shellcheck source=/dev/null
+    [[ -f "$REPO_DIR/$script" ]] && source "$REPO_DIR/$script"
+  done
 
   # point setup.sh at the sandbox
   TARGET_USER=tester
@@ -259,6 +285,8 @@ spec_run_test() {
     TREE_SITTER_SHA256["$arch"]="$(fixture_sha256 treesitter)"
     LUMEN_SHA256["$arch"]="$(fixture_sha256 lumen)"
   done
+  NVM_INSTALL_SHA256="$(fixture_sha256 nvm)"
+  export STUB_NVM_VERSION="${NVM_VERSION#v}"   # the installed nvm is the pinned one
   has_systemd() { true; }
 
   # shellcheck source=/dev/null

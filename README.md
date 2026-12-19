@@ -105,6 +105,51 @@ Switching between modern and experimental is safe: plugin files of the other mod
 `~/.config/nvim/lua/` are renamed to `*.bak.<timestamp>` so lazy.nvim no longer loads
 them.
 
+## Separate scripts: editor and Node.js
+
+Two more scripts live next to `setup.sh` (in `/opt/autosetup` after the install).
+They are independent of it: run them whenever you like, as many times as you like.
+Run both as your **normal user**, not root.
+
+### `setup-vim.sh`: switch the editor
+
+```sh
+/opt/autosetup/setup-vim.sh [modern|legacy|experimental]    # default: modern
+```
+
+Sets up the editor of the chosen mode for you (the same steps `setup.sh` runs for
+that mode), and nothing else: SSH, sudo, the shell and tmux are left alone. Run it
+again with another mode to switch back and forth. It re-runs itself with `sudo` for
+the system parts (packages, `/opt`, the `editor` alternative), so it works out of
+the box after `setup.sh`, which gives you passwordless sudo.
+
+- It installs only what the mode needs: `git`, `curl`, `ca-certificates`, plus the
+  mode's editor packages.
+- Going back to `modern` removes the `/usr/local/bin/nvim` link of experimental mode,
+  so `nvim` is Debian's Neovim again. The upstream release stays in `/opt` (switching
+  back to experimental needs no download), and so do `tree-sitter` and `lumen`.
+  Treesitter parsers that older experimental installs built into
+  `~/.local/share/nvim/site` are renamed to `*.bak.<timestamp>`, since Debian's Neovim
+  would try to load them and they are too new for it.
+
+### `setup-nodejs.sh`: nvm and Node.js LTS
+
+```sh
+/opt/autosetup/setup-nodejs.sh
+```
+
+Installs [nvm](https://github.com/nvm-sh/nvm) (a pinned release; its installer is
+checked against a sha256 in the script) into `~/.nvm`, then the current Node.js LTS
+release with `nvm install --lts`, and makes it the default node (`nvm alias default
+lts/*`). nvm is loaded from a marked `# BEGIN autosetup nvm` block in `~/.bashrc` and
+`~/.zshrc`. Open a new shell afterwards to use `node` and `npm`.
+
+- Run it after `setup.sh`: the Oh My Zsh installer replaces `~/.zshrc`, so without
+  one it only sets up bash and asks you to run it again.
+- Running it again later installs a newer LTS release if there is one (older ones
+  stay; `nvm ls` lists them).
+- It needs `curl` (installed by `setup.sh`).
+
 ## What it does
 
 | Area | What gets set up |
@@ -137,6 +182,8 @@ them.
 
 ```
 setup.sh            # the installer
+setup-vim.sh        # switch the editor: modern | legacy | experimental
+setup-nodejs.sh     # nvm + Node.js LTS for the current user
 files/
   tmux/.tmux.conf   # tmux config
   nvim/
@@ -182,7 +229,8 @@ and `visudo` (from the `sudo` package).
 twice, then a real SSH login with a key, password login refused, sudo, editor startup:
 
 ```sh
-spec/integration/run.sh                     # debian:13 modern + experimental, debian:11 + debian:10 legacy
+spec/integration/run.sh                     # debian:13 modern + experimental, debian:11 + debian:10 legacy,
+                                            # debian:13 scripts (setup-vim.sh, setup-nodejs.sh)
 spec/integration/run.sh debian:11 legacy    # one target
 ```
 

@@ -87,6 +87,7 @@ make_tmp() {
 }
 
 has_systemd() { [[ -d /run/systemd/system ]]; }
+is_root() { [[ $EUID -eq 0 ]]; }
 
 # Run a command as the target user, from their home directory.
 as_user() {
@@ -186,14 +187,21 @@ resolve_user() {
 # steps
 # ---------------------------------------------------------------------------
 
-install_packages() {
+# The packages the editor of $MODE needs (also used by setup-vim.sh).
+editor_packages() {
   case $MODE in
-    legacy) PACKAGES+=(vim) ;;
+    legacy) echo vim ;;
     # Neovim comes from upstream (install_release_tools); a C compiler builds the
     # treesitter parsers, ripgrep/fd speed up telescope, unzip is used by mason
-    experimental) PACKAGES+=(build-essential ripgrep fd-find unzip) ;;
-    *) PACKAGES+=(neovim) ;;
+    experimental) echo build-essential ripgrep fd-find unzip ;;
+    *) echo neovim ;;
   esac
+}
+
+install_packages() {
+  local editor
+  read -ra editor <<<"$(editor_packages)"
+  PACKAGES+=("${editor[@]}")
   log "Installing packages: ${PACKAGES[*]}"
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -q

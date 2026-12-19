@@ -111,6 +111,31 @@ plugin specs are its own; keep the old mappings working there when changing plug
    (`RUNZSH=no CHSH=no sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended`),
    then `chsh -s "$(command -v zsh)" <user>`.
 
+## Separate scripts
+
+Independent of `setup.sh` (which stays as it is); both run as the normal user.
+
+- **`setup-vim.sh [modern|legacy|experimental]`** (default `modern`): switches the
+  editor of the user who runs it. It sources `setup.sh` for the editor steps
+  (`editor_packages`, `configure_neovim`, `configure_vim`, `install_release_tools`,
+  `configure_neovim_experimental`) and does nothing else (no ssh/sudo/zsh/tmux). Not
+  root: `exec sudo -- <script> <args>` (after argument checks); as root, the target
+  user is `SUDO_USER` (plain root is refused). Packages: `git curl ca-certificates` +
+  `editor_packages`. Switching to modern removes `$LOCAL_BIN/nvim` only if it links
+  into `$OPT_DIR/nvim-*`, and moves `~/.local/share/nvim/site/{parser,parser-info,queries}`
+  aside (built by older experimental installs, too new for Neovim 0.10). Experimental's
+  nvim-treesitter installs into `stdpath("data")/treesitter`, off Neovim 0.10's path.
+- **`setup-nodejs.sh`**: refuses root. Downloads the nvm installer for the pinned
+  `NVM_VERSION`, checks `NVM_INSTALL_SHA256`, runs it with `PROFILE=/dev/null` and an
+  existing `NVM_DIR=~/.nvm` (skipped when `nvm --version` already is the pinned one),
+  then `nvm install --lts` and `nvm alias default 'lts/*'` (nvm runs in a plain
+  `bash -c`, since nvm.sh breaks under `set -u`). A `# BEGIN autosetup nvm` ...
+  `# END autosetup nvm` block is replaced or appended in `~/.bashrc` (created if
+  missing) and `~/.zshrc` (only if it exists: Oh My Zsh would replace a new one).
+- Their functions have their own names (`vim_main`, `vim_parse_args`, `nodejs_main`,
+  ...) because `spec/lib.sh` sources all three scripts into every sandbox. Each runs
+  its main only when executed.
+
 ## Script conventions
 
 - Bash, `#!/usr/bin/env bash` with `set -euo pipefail`.
@@ -139,6 +164,8 @@ plugin specs are its own; keep the old mappings working there when changing plug
 ```
 README.md                    # project description + one-line install command
 setup.sh
+setup-vim.sh                 # switch editor mode (sources setup.sh for the steps)
+setup-nodejs.sh              # nvm + Node.js LTS for the current user
 files/
   tmux/.tmux.conf            # copied from /home/paulo/.tmux.conf
   nvim/                      # Lua rewrite of /home/paulo/.config/nvim/init.vim
@@ -152,8 +179,9 @@ spec/
   check.sh                   # gate: shellcheck + unit specs (pre-commit hook, CI)
   run.sh, lib.sh             # unit spec runner (-k filter, -x) + sandbox/stubs/assertions
   unit/*.spec.sh             # unit specs: args, os, packages, sudo, ssh, editors, releases, zsh,
-                             #   main (whole runs), runner, check, hooks
-  integration/               # run.sh (host) + in_container.sh (real install + checks)
+                             #   main (whole runs), setup_vim, setup_nodejs, runner, check, hooks
+  integration/               # run.sh (host) + in_container.sh (real install + checks),
+                             #   scripts_in_container.sh (setup-vim/-nodejs), langs.sh
 .githooks/pre-commit         # runs spec/check.sh -x, blocks red commits
 .github/workflows/specs.yml  # CI: shellcheck, unit specs, integration matrix
 ```
@@ -257,14 +285,22 @@ someone out or overwrite their own config.
   archives whose binaries log as `opt-<name>`, and the pinned checksums are replaced
   with the fixtures' sums. Stub behaviour is set with
   `STUB_*` env vars (see `spec/lib.sh`). Guard stubs (`sudo`, `useradd`, ...) fail any
-  test that calls them.
+  test that calls them; the one exception is the setup-vim.sh spec that checks its
+  re-run through sudo, which replaces the sudo stub with a recording one. `lib.sh` also
+  sources `setup-vim.sh` and `setup-nodejs.sh`; the curl stub serves a fake nvm
+  installer whose `nvm` function logs its calls (`STUB_NVM_VERSION`, `STUB_NVM_EXIT`).
 - `spec/integration/run.sh`: **integration specs**. `in_container.sh` runs inside
   throwaway `debian:13` (modern and experimental), `debian:11` and `debian:10` (legacy) containers:
   it runs setup.sh twice with `AUTHORIZED_KEYS_URL=file://...` (a generated test key),
   then checks sudo, a real key login over ssh, password login refused, zsh, the editor
   starting cleanly, highlighting for each supported language, ownership, and that the second run changed nothing. Debian 10/11
-  containers get `archive.debian.org` apt sources first (end of life). Needs
-  Docker/Podman (not installed on this machine; CI runs it).
+  containers get `archive.debian.org` apt sources first (end of life). The
+  `debian:13 scripts` target runs `scripts_in_container.sh` instead: setup.sh (modern),
+  then as the user `setup-vim.sh` experimental → legacy → modern (editor, `nvim` on
+  PATH, every language after each switch; a rerun changes nothing) and
+  `setup-nodejs.sh` twice (node in zsh and bash is the current LTS). The language
+  check lives in `langs.sh`, shared by both. Needs Docker/Podman (not installed on
+  this machine; CI runs it).
 - CI: `.github/workflows/specs.yml` runs shellcheck, the unit specs and the
   integration matrix on every push. CI's shellcheck is newer than Debian's (0.11 vs
   0.10) and may report new codes (e.g. SC2329 alongside SC2317): when disabling a
