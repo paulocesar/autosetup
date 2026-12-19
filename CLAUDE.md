@@ -8,10 +8,11 @@ This file gives Claude Code guidance for working in this repository.
 development for a user given on the command line. The repo holds the script and the dotfiles it
 installs, so a new machine can be set up from a single clone.
 
-The repo will be **public** at `https://github.com/paulocesar/autosetup`. The
-install is the one-line command in `README.md`. Run as root on a fresh machine, it
-installs `git`, clones (or pulls) the repo into `/opt/autosetup`, and runs
-`/opt/autosetup/setup.sh`. Keep that command working: the script must run as root
+The repo lives at `https://github.com/paulocesar/autosetup`. It is **private for now**;
+the README one-liner clones it anonymously, so it only works once the repo is public.
+Write everything as if it were public. The install is the one-line command in
+`README.md`. Run as root on a fresh machine, it installs `git`, clones (or pulls) the
+repo into `/opt/autosetup`, and runs `/opt/autosetup/setup.sh <user> <github-user>`. Keep that command working: the script must run as root
 from any cwd, and running it again over an existing clone must be safe.
 `README.md` is user-facing: when steps, packages or variables change, update it in
 the same change. Never commit secrets, private keys or
@@ -38,8 +39,11 @@ and `files/nvim/`, unless the user says it applies to one mode only.
 ## What `setup.sh` must do
 
 1. **Base packages**:
-   `apt install -y sudo git zsh neovim tmux tmuxinator curl ca-certificates openssh-server`
-   (`curl` + `ca-certificates` for the HTTPS downloads, `openssh-server` for SSH.)
+   `apt install -y sudo git zsh tmux tmuxinator curl ca-certificates openssh-server`
+   plus `neovim` (modern) or `vim` (legacy)
+   (`curl` + `ca-certificates` for the HTTPS downloads, `openssh-server` for SSH).
+   `setup.sh` does not touch apt sources: on end-of-life Debian (10, 11) the user must
+   point them at `archive.debian.org` first (README explains how).
 2. **Passwordless sudo for `<user>`**: write `/etc/sudoers.d/<user>` with
    `<user> ALL=(ALL) NOPASSWD:ALL`, mode `0440`, and check it with
    `visudo -cf` before leaving it in place.
@@ -98,7 +102,7 @@ and `files/nvim/`, unless the user says it applies to one mode only.
   `parse_args`); no hard-coded `paulo`/`paulocesar` in `setup.sh`.
 - Names that end up in file names must be safe for that place, e.g. the sudoers.d
   file replaces `.` with `_` because sudo ignores files with a dot in their name.
-- Check with `shellcheck setup.sh` and `bash -n setup.sh`.
+- Check with `spec/check.sh` (shellcheck + unit specs).
 - Downloads that get installed as files (vim-plug, keys, installers) go to a temp
   file first and are checked before being moved into place, so a cut-off download
   never leaves a broken file behind that later runs treat as installed.
@@ -120,8 +124,10 @@ files/
 spec/
   check.sh                   # gate: shellcheck + unit specs (pre-commit hook, CI)
   run.sh, lib.sh             # unit spec runner (-k filter, -x) + sandbox/stubs/assertions
-  unit/*.spec.sh             # unit specs (args, packages, sudo, ssh, editors, zsh, main)
+  unit/*.spec.sh             # unit specs: args, os, packages, sudo, ssh, editors, zsh,
+                             #   main (whole runs), runner, check, hooks
   integration/               # run.sh (host) + in_container.sh (real install + checks)
+.githooks/pre-commit         # runs spec/check.sh -x, blocks red commits
 .github/workflows/specs.yml  # CI: shellcheck, unit specs, integration matrix
 ```
 
@@ -225,10 +231,14 @@ someone out or overwrite their own config.
   throwaway `debian:13` (modern), `debian:11` and `debian:10` (legacy) containers:
   it runs setup.sh twice with `AUTHORIZED_KEYS_URL=file://...` (a generated test key),
   then checks sudo, a real key login over ssh, password login refused, zsh, the editor
-  starting cleanly, ownership, and that the second run changed nothing. Needs
+  starting cleanly, ownership, and that the second run changed nothing. Debian 10/11
+  containers get `archive.debian.org` apt sources first (end of life). Needs
   Docker/Podman (not installed on this machine; CI runs it).
 - CI: `.github/workflows/specs.yml` runs shellcheck, the unit specs and the
-  integration matrix on every push.
+  integration matrix on every push. CI's shellcheck is newer than Debian's (0.11 vs
+  0.10) and may report new codes (e.g. SC2329 alongside SC2317): when disabling a
+  check on purpose, disable both codes. `gh` is installed and logged in here, so
+  `gh run list` / `gh api repos/paulocesar/autosetup/actions/jobs/<id>/logs` read CI.
 
 When changing `setup.sh`:
 - add or update specs for the change; new system paths become variables so the

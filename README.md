@@ -49,12 +49,21 @@ apt update && apt install -y git && (git clone https://github.com/paulocesar/aut
 
 From a clone: `./setup.sh paulo paulocesar legacy`.
 
+> **End-of-life Debian (10 "buster", 11 "bullseye"):** their packages have moved to
+> `archive.debian.org`, so `apt` fails with 404 errors until the machine's apt sources
+> point there. `setup.sh` doesn't change apt sources; fix them first, e.g. for Debian 11:
+>
+> ```sh
+> printf 'deb http://archive.debian.org/debian bullseye main\ndeb http://archive.debian.org/debian-security bullseye-security main\n' >/etc/apt/sources.list
+> echo 'Acquire::Check-Valid-Until "false";' >/etc/apt/apt.conf.d/99archive
+> ```
+
 ## What it does
 
 | Area | What gets set up |
 | --- | --- |
 | **Packages** | `sudo`, `git`, `zsh`, `tmux`, `tmuxinator`, `curl`, `ca-certificates`, `openssh-server`, plus `neovim` (or `vim` in legacy mode) |
-| **sudo** | `<user>` can run `sudo` without a password (`/etc/sudoers.d/<user>`) |
+| **sudo** | `<user>` can run `sudo` without a password (`/etc/sudoers.d/<user>`; a `.` in the name becomes `_`, since sudo skips files with dots) |
 | **SSH** | sshd enabled and running, **key-only login**: password login turned off. Authorized keys come from `https://github.com/<github-user>.keys` |
 | **zsh** | [Oh My Zsh](https://ohmyz.sh/) installed, zsh set as `<user>`'s login shell |
 | **tmux** | `~/.tmux.conf` with vim-style pane navigation, plus [TPM](https://github.com/tmux-plugins/tpm) |
@@ -88,6 +97,7 @@ files/
   vim/vimrc         # legacy mode: the original vimscript config, installed as ~/.vimrc
 spec/               # unit + integration specs, check.sh gate (see Testing)
 .githooks/          # pre-commit hook: blocks commits while specs are red
+.github/workflows/  # CI: shellcheck, unit specs, Debian 13/11/10 containers
 ```
 
 ## Customizing
