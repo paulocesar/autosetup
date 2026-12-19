@@ -560,10 +560,15 @@ configure_vim() {
     info "installed vim-plug: $plug"
   fi
 
+  # Debian's neovim package also provides `vim` and `vi`; if it was installed first
+  # (e.g. modern mode before legacy) it keeps them, so call Vim by its own name and
+  # point both commands at it
   info "installing plugins (vim-plug)"
-  if ! as_user vim -E -s -i NONE -u "$TARGET_HOME/.vimrc" +PlugInstall +qall >/dev/null 2>&1; then
+  if ! as_user vim.basic -E -s -i NONE -u "$TARGET_HOME/.vimrc" +PlugInstall +qall >/dev/null 2>&1; then
     warn "Vim plugin install failed; open vim and run :PlugInstall"
   fi
+  update-alternatives --set vim /usr/bin/vim.basic >/dev/null
+  update-alternatives --set vi /usr/bin/vim.basic >/dev/null
 
   set_default_editor /usr/bin/vim.basic
 }

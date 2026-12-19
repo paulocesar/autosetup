@@ -62,7 +62,7 @@ switch() {
     cat "/tmp/vim-$1.log"
   fi
   check "it re-ran itself with sudo" grep -q "Re-running with sudo" "/tmp/vim-$1.log"
-  check "no warnings" bash -c "! grep -q 'with warnings' /tmp/vim-$1.log"
+  check "no warnings" bash -c "! grep -A5 'with warnings' /tmp/vim-$1.log"
 }
 
 switch experimental
@@ -73,6 +73,9 @@ check_languages experimental
 switch legacy
 check "editor is vim.basic" test "$(editor)" = /usr/bin/vim.basic
 check ".vimrc is the legacy vimrc" cmp /src/files/vim/vimrc "$home/.vimrc"
+check "vim and vi run Vim, not Debian's Neovim (installed by setup.sh modern)" \
+  test "$(readlink -f /usr/bin/vim) $(readlink -f /usr/bin/vi)" = "/usr/bin/vim.basic /usr/bin/vim.basic"
+check "vim plugins installed (>= 14)" test "$(find "$home/.vim/plugged" -mindepth 1 -maxdepth 1 -type d | wc -l)" -ge 14
 check_languages legacy
 
 switch modern

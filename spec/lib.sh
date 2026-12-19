@@ -155,6 +155,7 @@ if [[ -n $out ]]; then cp "$src" "$out"; else cat "$src"; fi'
   # editors: record the plugin-install call; STUB_EDITOR_EXIT makes it fail
   _stub nvim 'exit "${STUB_EDITOR_EXIT:-0}"'
   _stub vim 'exit "${STUB_EDITOR_EXIT:-0}"'
+  _stub vim.basic 'exit "${STUB_EDITOR_EXIT:-0}"'
   _stub zsh 'exit 0'
 
   # user database

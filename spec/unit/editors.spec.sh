@@ -161,8 +161,18 @@ test_vim_installs_vimrc_and_vim_plug() {
 
 test_vim_installs_plugins_and_becomes_default_editor() {
   configure_vim >/dev/null
-  assert_called '^vim -E -s -i NONE -u .*/\.vimrc \+PlugInstall \+qall$'
+  # vim.basic, not `vim`: that may be Debian's Neovim (see below)
+  assert_called '^vim\.basic -E -s -i NONE -u .*/\.vimrc \+PlugInstall \+qall$'
+  assert_not_called '^vim '
   assert_called '^update-alternatives --set editor /usr/bin/vim\.basic$'
+}
+
+test_vim_makes_vim_and_vi_run_vim_basic() {
+  # Debian's neovim package also provides the vim and vi commands; installed first
+  # (modern mode before legacy), it keeps them, so `vim` would start Neovim
+  configure_vim >/dev/null
+  assert_called '^update-alternatives --set vim /usr/bin/vim\.basic$'
+  assert_called '^update-alternatives --set vi /usr/bin/vim\.basic$'
 }
 
 test_vim_mode_does_not_touch_neovim_config() {

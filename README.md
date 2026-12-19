@@ -161,7 +161,7 @@ lts/*`). nvm is loaded from a marked `# BEGIN autosetup nvm` block in `~/.bashrc
 | **tmux** | `~/.tmux.conf` with vim-style pane navigation, plus [TPM](https://github.com/tmux-plugins/tpm) |
 | **Neovim** | Lua config split by area (options, keymaps, autocmds, plugins) using [lazy.nvim](https://github.com/folke/lazy.nvim), and set as the system `editor` with `update-alternatives` |
 | **Neovim** (experimental) | Upstream Neovim, tree-sitter CLI and lumen in `/opt`, Lua config with modern plugins (LSP, treesitter, telescope, ...), set as the system `editor` |
-| **Vim** (legacy) | `~/.vimrc` with vim-plug and the same plugins and mappings, set as the system `editor` |
+| **Vim** (legacy) | `~/.vimrc` with vim-plug and the same plugins and mappings, set as the system `editor` (and as `vim`/`vi`, which Debian's Neovim may otherwise hold) |
 | **Languages** (all modes) | Syntax highlighting for JavaScript, TypeScript, Go, Lua, HTML, CSS, JSON, XML and JSX (plus Rust and EJS): built into Vim/Neovim, plus [yats.vim](https://github.com/HerringtonDarkholme/yats.vim) for TypeScript (old Vim has none); treesitter parsers in experimental mode. The integration specs open a file of each in every mode |
 
 ### Safe to re-run

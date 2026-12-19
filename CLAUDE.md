@@ -28,8 +28,10 @@ username is validated (it goes into a URL). Mode defaults to `modern`:
 - **modern**: Neovim + the Lua config in `files/nvim/`.
 - **legacy**: for old servers whose Neovim is too old for the Lua config. Installs
   the `vim` package and `files/vim/vimrc` as `~/.vimrc` with vim-plug
-  (`~/.vim/autoload/plug.vim`), runs `vim -E -s +PlugInstall +qall`, and sets
-  `update-alternatives --set editor /usr/bin/vim.basic`. Every other step is the same.
+  (`~/.vim/autoload/plug.vim`), runs `vim.basic -E -s +PlugInstall +qall`, and sets
+  `update-alternatives --set` for `vim`, `vi` and `editor` to `/usr/bin/vim.basic`
+  (Debian's neovim package also provides `vim`/`vi`; installed first, it keeps them,
+  so `vim` would start Neovim). Every other step is the same.
   The README has a separate one-liner ending in `setup.sh paulo paulocesar legacy`.
 - **experimental**: modern Lua plugins (lualine, nvim-tree, telescope, nvim-surround,
   built-in `gc`, nvim-treesitter `main`, native LSP via nvim-lspconfig + mason, blink.cmp)
