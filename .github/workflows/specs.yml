@@ -10,7 +10,7 @@ jobs:
     name: shellcheck + unit specs
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: spec/check.sh (shellcheck is required here, CI=true)
         run: spec/check.sh
 
@@ -25,6 +25,6 @@ jobs:
           - { image: "debian:11", mode: legacy }
           - { image: "debian:10", mode: legacy }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: setup.sh in a ${{ matrix.image }} container
         run: spec/integration/run.sh "${{ matrix.image }}" "${{ matrix.mode }}"
