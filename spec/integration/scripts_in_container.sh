@@ -4,6 +4,7 @@
 # Sets the machine up with setup.sh (modern), then, as the user:
 #   - toggles the editor with setup-vim.sh: experimental -> legacy -> modern, checking
 #     the editor, `nvim` on PATH and every supported language after each switch;
+#   - removes the backups those switches left with setup-clean-backup.sh;
 #   - installs nvm + the Node.js LTS release with setup-nodejs.sh, twice.
 #
 # Usage: scripts_in_container.sh   (the repo is mounted read-only at /src)
@@ -92,6 +93,25 @@ section "setup-vim.sh modern (again)"
 as_dev /opt/autosetup/setup-vim.sh modern >/tmp/vim-again.log 2>&1 || { flunk "rerun succeeds"; cat /tmp/vim-again.log; }
 check "a second run changes nothing" bash -c '! grep -E "installed:|linked:|removed:|backed up" /tmp/vim-again.log'
 
+section "setup-clean-backup.sh"
+# backups the setup scripts make: <name>.bak.<YYYYmmddHHMMSS> in the managed places
+backups() {
+  find "$home" -maxdepth 1 \( -name '.tmux.conf.bak.*' -o -name '.vimrc.bak.*' \)
+  find "$home/.config/nvim" "$home/.local/share/nvim/site" -name '*.bak.[0-9]*' 2>/dev/null
+}
+n="$(backups | wc -l)"
+check "the editor switches left backups to clean ($n)" test "$n" -gt 0
+as_dev /opt/autosetup/setup-clean-backup.sh --dry-run >/tmp/clean-dry.log 2>&1 || { flunk "dry run succeeds"; cat /tmp/clean-dry.log; }
+check "a dry run removes nothing" test "$(backups | wc -l)" -eq "$n"
+if as_dev /opt/autosetup/setup-clean-backup.sh >/tmp/clean.log 2>&1; then pass "clean succeeds"; else flunk "clean succeeds"; cat /tmp/clean.log; fi
+check "no backups are left" test -z "$(backups)"
+check "the live config is intact" cmp /src/files/nvim/init.lua "$home/.config/nvim/init.lua"
+check "nvim still starts without errors" bash -c "cd $home && runuser -u $U -- nvim --headless \
+  +'lua io.stdout:write(\"err=[\" .. vim.v.errmsg .. \"]\\n\")' +qa 2>&1 | grep -q 'err=\[\]'"
+as_dev /opt/autosetup/setup-clean-backup.sh >/tmp/clean2.log 2>&1
+check "a second run finds nothing" grep -q "no backups found" /tmp/clean2.log
+check "refuses to run as root" bash -c '! /opt/autosetup/setup-clean-backup.sh'
+
 section "setup-nodejs.sh"
 if as_dev /opt/autosetup/setup-nodejs.sh >/tmp/node1.log 2>&1; then pass "first run succeeds"; else flunk "first run succeeds"; cat /tmp/node1.log; fi
 if as_dev /opt/autosetup/setup-nodejs.sh >/tmp/node2.log 2>&1; then pass "second run succeeds"; else flunk "second run succeeds"; cat /tmp/node2.log; fi
@@ -109,8 +129,8 @@ check "nothing in $home is owned by root" bash -c "test -z \"\$(find $home ! -us
 
 echo
 if [[ $failures -eq 0 ]]; then
-  printf '\033[32mall checks passed\033[0m (setup-vim.sh, setup-nodejs.sh)\n'
+  printf '\033[32mall checks passed\033[0m (setup-vim.sh, setup-clean-backup.sh, setup-nodejs.sh)\n'
 else
-  printf '\033[31m%d check(s) failed\033[0m (setup-vim.sh, setup-nodejs.sh)\n' "$failures"
+  printf '\033[31m%d check(s) failed\033[0m (setup-vim.sh, setup-clean-backup.sh, setup-nodejs.sh)\n' "$failures"
   exit 1
 fi

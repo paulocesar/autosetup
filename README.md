@@ -105,11 +105,11 @@ Switching between modern and experimental is safe: plugin files of the other mod
 `~/.config/nvim/lua/` are renamed to `*.bak.<timestamp>` so lazy.nvim no longer loads
 them.
 
-## Separate scripts: editor and Node.js
+## Separate scripts: editor, Node.js, backups
 
-Two more scripts live next to `setup.sh` (in `/opt/autosetup` after the install).
+Three more scripts live next to `setup.sh` (in `/opt/autosetup` after the install).
 They are independent of it: run them whenever you like, as many times as you like.
-Run both as your **normal user**, not root.
+Run them as your **normal user**, not root.
 
 ### `setup-vim.sh`: switch the editor
 
@@ -150,6 +150,27 @@ lts/*`). nvm is loaded from a marked `# BEGIN autosetup nvm` block in `~/.bashrc
   stay; `nvm ls` lists them).
 - It needs `curl` (installed by `setup.sh`).
 
+### `setup-clean-backup.sh`: remove old backups
+
+```sh
+/opt/autosetup/setup-clean-backup.sh [--dry-run]
+```
+
+Before replacing a file or switching editor modes, the setup scripts keep the old
+version as `<file>.bak.<timestamp>`, e.g.
+`~/.config/nvim/lua/plugins/editing.lua.bak.20261219080730`. This removes those
+backups once you no longer need them; `--dry-run` (`-n`) only lists them.
+
+It only looks in the places the setup scripts write backups to, and only removes
+names ending in `.bak.` plus a 14-digit timestamp:
+
+- `~/.tmux.conf.bak.*` and `~/.vimrc.bak.*`
+- `~/.config/nvim/**/*.bak.*`
+- `~/.local/share/nvim/site/{parser,parser-info,queries}.bak.*`
+
+Other `.bak` files are left alone, and so is the system backup
+`/etc/ssh/sshd_config.bak.*` (the SSH config before key-only login).
+
 ## What it does
 
 | Area | What gets set up |
@@ -184,6 +205,7 @@ lts/*`). nvm is loaded from a marked `# BEGIN autosetup nvm` block in `~/.bashrc
 setup.sh            # the installer
 setup-vim.sh        # switch the editor: modern | legacy | experimental
 setup-nodejs.sh     # nvm + Node.js LTS for the current user
+setup-clean-backup.sh  # remove the *.bak.<timestamp> backups in your home
 files/
   tmux/.tmux.conf   # tmux config
   nvim/
@@ -230,7 +252,8 @@ twice, then a real SSH login with a key, password login refused, sudo, editor st
 
 ```sh
 spec/integration/run.sh                     # debian:13 modern + experimental, debian:11 + debian:10 legacy,
-                                            # debian:13 scripts (setup-vim.sh, setup-nodejs.sh)
+                                            # debian:13 scripts (setup-vim.sh, setup-clean-backup.sh,
+                                            #   setup-nodejs.sh)
 spec/integration/run.sh debian:11 legacy    # one target
 ```
 
