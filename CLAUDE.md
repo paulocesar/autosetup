@@ -8,9 +8,9 @@ This file gives Claude Code guidance for working in this repository.
 development for a user given on the command line. The repo holds the script and the dotfiles it
 installs, so a new machine can be set up from a single clone.
 
-The repo lives at `https://github.com/paulocesar/autosetup`. It is **private for now**;
-the README one-liner clones it anonymously, so it only works once the repo is public.
-Write everything as if it were public. The install is the one-line command in
+The repo lives at `https://github.com/paulocesar/autosetup`. It is **public**:
+the README one-liner clones it anonymously, and anyone can read everything in it
+(files, history, commit metadata, CI logs, PRs). The install is the one-line command in
 `README.md`. Run as root on a fresh machine, it installs `git`, clones (or pulls) the
 repo into `/opt/autosetup`, and runs `/opt/autosetup/setup.sh <user> <github-user>`. Keep that command working: the script must run as root
 from any cwd, and running it again over an existing clone must be safe.
