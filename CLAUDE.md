@@ -181,7 +181,27 @@ The pre-commit hook (`.githooks/pre-commit`, enable with
 
 ## Testing
 
-Never run `setup.sh` on this machine: it changes sshd and sudoers. Use the specs:
+### Specs must never change the local machine (required)
+
+Running specs must leave the developer's machine exactly as it was. `setup.sh` rewrites
+sshd, sudoers, the login shell, dotfiles and editor alternatives, so a leak could lock
+someone out or overwrite their own config.
+
+- **Never run `setup.sh` itself on a development machine.** End-to-end runs happen only
+  in throwaway containers (`spec/integration/`, CI).
+- Unit specs run only as a normal user (`spec/run.sh` refuses root), each in its own
+  sandbox with `HOME`, `TMPDIR` and the system paths redirected, and every command that
+  changes the system stubbed.
+- When `setup.sh` gains a new system path or command, make it a variable or add a stub
+  **before** a spec exercises it. Guard stubs (`sudo`, `useradd`, ...) must stay.
+- Don't install packages or edit `~` or `/etc` to make specs run; unpack tools into a
+  temporary directory instead, or ask the developer.
+- After adding specs that touch a new area, check that nothing outside the sandbox
+  changed (e.g. no new or modified files in `~`).
+- Changing local settings outside the specs (e.g. `git config core.hooksPath`) needs
+  the developer's OK first.
+
+### Spec suites
 
 - `spec/check.sh`: shellcheck + unit specs, the gate before committing (and in CI).
   Without shellcheck it only warns locally; `SHELLCHECK=/path` picks a binary.
