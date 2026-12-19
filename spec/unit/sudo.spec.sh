@@ -23,3 +23,12 @@ test_rule_that_fails_visudo_is_never_installed() {
   assert_contains out "failed validation"
   [[ -z "$(ls -A "$SUDOERS_DIR")" ]] || fail "sudoers.d should be empty"
 }
+
+test_username_with_a_dot_gets_a_file_sudo_will_read() {
+  # sudo skips files in sudoers.d whose names contain a dot
+  TARGET_USER=john.doe
+  configure_sudo >/dev/null
+  assert_file "$SUDOERS_DIR/john_doe"
+  assert_eq "john.doe ALL=(ALL) NOPASSWD:ALL" "$(cat "$SUDOERS_DIR/john_doe")"
+  assert_no_file "$SUDOERS_DIR/john.doe"
+}

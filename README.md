@@ -4,18 +4,33 @@ Sets up a fresh **Debian** machine (Debian 13 "trixie") for development in one
 command. Clone the repo, run `setup.sh`, and the machine is ready: shell, editor,
 terminal multiplexer, SSH access and sudo all set up the way I use them.
 
-## Install
-
-On the new machine, as **root** (log in as root, or run `su -` first):
+## Usage
 
 ```sh
-apt update && apt install -y git && (git clone https://github.com/paulocesar/autosetup.git /opt/autosetup || git -C /opt/autosetup pull) && /opt/autosetup/setup.sh
+setup.sh <user> <github-user> [modern|legacy]
+```
+
+- `user`: the existing local user to set up (sudo, SSH keys, shell, dotfiles)
+- `github-user`: the GitHub account whose public SSH keys may log in, taken from
+  `https://github.com/<github-user>.keys`
+- `modern` (default) installs Neovim with the Lua config; `legacy` installs Vim with the
+  vimscript config, for old servers (see below)
+
+`./setup.sh --help` prints this.
+
+## Install
+
+On the new machine, as **root** (log in as root, or run `su -` first). Replace
+`paulo paulocesar` with your local user and your GitHub username:
+
+```sh
+apt update && apt install -y git && (git clone https://github.com/paulocesar/autosetup.git /opt/autosetup || git -C /opt/autosetup pull) && /opt/autosetup/setup.sh paulo paulocesar
 ```
 
 If the machine already has `sudo` set up for your user:
 
 ```sh
-sudo sh -c 'apt update && apt install -y git && (git clone https://github.com/paulocesar/autosetup.git /opt/autosetup || git -C /opt/autosetup pull) && /opt/autosetup/setup.sh'
+sudo sh -c 'apt update && apt install -y git && (git clone https://github.com/paulocesar/autosetup.git /opt/autosetup || git -C /opt/autosetup pull) && /opt/autosetup/setup.sh paulo paulocesar'
 ```
 
 You can run the command again later to pull the latest version and apply it.
@@ -29,19 +44,19 @@ Some old servers ship a Neovim too old for the Lua config. Legacy mode installs
 As root:
 
 ```sh
-apt update && apt install -y git && (git clone https://github.com/paulocesar/autosetup.git /opt/autosetup || git -C /opt/autosetup pull) && /opt/autosetup/setup.sh legacy
+apt update && apt install -y git && (git clone https://github.com/paulocesar/autosetup.git /opt/autosetup || git -C /opt/autosetup pull) && /opt/autosetup/setup.sh paulo paulocesar legacy
 ```
 
-From a clone: `./setup.sh legacy`. `./setup.sh --help` lists the modes.
+From a clone: `./setup.sh paulo paulocesar legacy`.
 
 ## What it does
 
 | Area | What gets set up |
 | --- | --- |
 | **Packages** | `sudo`, `git`, `zsh`, `tmux`, `tmuxinator`, `curl`, `ca-certificates`, `openssh-server`, plus `neovim` (or `vim` in legacy mode) |
-| **sudo** | User `paulo` can run `sudo` without a password (`/etc/sudoers.d/paulo`) |
-| **SSH** | sshd enabled and running, **key-only login**: password login turned off. Authorized keys come from [github.com/paulocesar.keys](https://github.com/paulocesar.keys) |
-| **zsh** | [Oh My Zsh](https://ohmyz.sh/) installed, zsh set as `paulo`'s login shell |
+| **sudo** | `<user>` can run `sudo` without a password (`/etc/sudoers.d/<user>`) |
+| **SSH** | sshd enabled and running, **key-only login**: password login turned off. Authorized keys come from `https://github.com/<github-user>.keys` |
+| **zsh** | [Oh My Zsh](https://ohmyz.sh/) installed, zsh set as `<user>`'s login shell |
 | **tmux** | `~/.tmux.conf` with vim-style pane navigation, plus [TPM](https://github.com/tmux-plugins/tpm) |
 | **Neovim** | Lua config split by area (options, keymaps, autocmds, plugins) using [lazy.nvim](https://github.com/folke/lazy.nvim), and set as the system `editor` with `update-alternatives` |
 | **Vim** (legacy) | `~/.vimrc` with vim-plug and the same plugins and mappings, set as the system `editor` |
@@ -76,12 +91,9 @@ spec/               # unit + integration specs, check.sh gate (see Testing)
 
 ## Customizing
 
-The user names are variables at the top of `setup.sh`:
-
-- `TARGET_USER`: the local user to set up (default `paulo`)
-- `GITHUB_USER`: the GitHub account whose public keys may log in over SSH (default `paulocesar`)
-
-Both can also be set in the environment, e.g. `TARGET_USER=alice GITHUB_USER=alice ./setup.sh`.
+The user and GitHub account are arguments (see Usage). For tests,
+`AUTHORIZED_KEYS_URL` can point the key download somewhere else, e.g.
+`AUTHORIZED_KEYS_URL=file:///root/test.pub`.
 
 ## Testing
 

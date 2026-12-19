@@ -49,9 +49,8 @@ ssh-keygen -q -t ed25519 -N '' -C test -f "$KEY"
 cp -a /src /opt/autosetup                     # stands in for the git clone
 
 run_setup() { # log
-  local args=()
-  [[ $MODE == legacy ]] && args=(legacy)
-  TARGET_USER="$U" AUTHORIZED_KEYS_URL="file://$KEY.pub" /opt/autosetup/setup.sh "${args[@]}" >"$1" 2>&1
+  # the GitHub user is unused: AUTHORIZED_KEYS_URL serves the generated test key
+  AUTHORIZED_KEYS_URL="file://$KEY.pub" /opt/autosetup/setup.sh "$U" test-gh-user "$MODE" >"$1" 2>&1
 }
 
 # --- install, twice ----------------------------------------------------------

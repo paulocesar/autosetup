@@ -5,7 +5,7 @@ This file gives Claude Code guidance for working in this repository.
 ## Project goal
 
 `setup.sh` sets up a fresh **Debian** machine (target: Debian 13 "trixie") for
-development for the user `paulo`. The repo holds the script and the dotfiles it
+development for a user given on the command line. The repo holds the script and the dotfiles it
 installs, so a new machine can be set up from a single clone.
 
 The repo will be **public** at `https://github.com/paulocesar/autosetup`. The
@@ -19,14 +19,17 @@ machine-specific data: everything in the repo is world-readable.
 
 ## Modes
 
-`setup.sh [modern|legacy]` (no argument = `modern`; `--help` prints usage):
+`setup.sh <user> <github-user> [modern|legacy]` (`--help` prints usage).
+`user` and `github-user` are required: no personal defaults in the script, and a lone
+`./setup.sh legacy` must fail rather than configure a user called "legacy". The GitHub
+username is validated (it goes into a URL). Mode defaults to `modern`:
 
 - **modern**: Neovim + the Lua config in `files/nvim/`.
 - **legacy**: for old servers whose Neovim is too old for the Lua config. Installs
   the `vim` package and `files/vim/vimrc` as `~/.vimrc` with vim-plug
   (`~/.vim/autoload/plug.vim`), runs `vim -E -s +PlugInstall +qall`, and sets
   `update-alternatives --set editor /usr/bin/vim.basic`. Every other step is the same.
-  The README has a separate one-liner ending in `setup.sh legacy`.
+  The README has a separate one-liner ending in `setup.sh paulo paulocesar legacy`.
 
 `files/vim/vimrc` is the original `init.vim`, copied verbatim. A change to editor
 behaviour (options, mappings, plugins) must be made in **both** `files/vim/vimrc`
@@ -37,14 +40,14 @@ and `files/nvim/`, unless the user says it applies to one mode only.
 1. **Base packages**:
    `apt install -y sudo git zsh neovim tmux tmuxinator curl ca-certificates openssh-server`
    (`curl` + `ca-certificates` for the HTTPS downloads, `openssh-server` for SSH.)
-2. **Passwordless sudo for `paulo`**: write `/etc/sudoers.d/paulo` with
-   `paulo ALL=(ALL) NOPASSWD:ALL`, mode `0440`, and check it with
+2. **Passwordless sudo for `<user>`**: write `/etc/sudoers.d/<user>` with
+   `<user> ALL=(ALL) NOPASSWD:ALL`, mode `0440`, and check it with
    `visudo -cf` before leaving it in place.
 3. **SSH server, key-only login**:
-   - Get the public keys from GitHub, `https://github.com/paulocesar.keys`
-     (keep the GitHub user in a variable, `GITHUB_USER=paulocesar`), with
-     `curl -fsSL`, and write them to `/home/paulo/.ssh/authorized_keys` (dir `0700`,
-     file `0600`, owned by `paulo`) **before** turning off password auth.
+   - Get the public keys from GitHub, `https://github.com/<github-user>.keys`
+     (`GITHUB_USER`, from the 2nd argument), with
+     `curl -fsSL`, and write them to `~<user>/.ssh/authorized_keys` (dir `0700`,
+     file `0600`, owned by `<user>`) **before** turning off password auth.
      No key file is kept in the repo.
    - Safety: download to a temp file first and check it holds at least one valid key
      (non-empty, and `ssh-keygen -l -f` accepts it). If the download fails or holds no
@@ -70,23 +73,26 @@ and `files/nvim/`, unless the user says it applies to one mode only.
    without a prompt: `update-alternatives --set editor /usr/bin/nvim` (the
    non-interactive form of `update-alternatives --config editor`; the Debian
    `neovim` package already registers `/usr/bin/nvim` as an `editor` alternative).
-6. **Oh My Zsh**: unattended install as `paulo`
+6. **Oh My Zsh**: unattended install as `<user>`
    (`RUNZSH=no CHSH=no sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended`),
-   then `chsh -s "$(command -v zsh)" paulo`.
+   then `chsh -s "$(command -v zsh)" <user>`.
 
 ## Script conventions
 
 - Bash, `#!/usr/bin/env bash` with `set -euo pipefail`.
 - **Runs as root** (`sudo` may not be installed yet on a fresh machine). Steps that
-  belong to the user (dotfiles, Oh My Zsh, TPM, nvim plugins) run as `paulo` through
-  `runuser -u paulo --`, or are `chown`ed afterwards, so nothing in `$HOME` ends up owned by root.
+  belong to the user (dotfiles, Oh My Zsh, TPM, nvim plugins) run as `<user>` through
+  `runuser -u <user> --`, or are `chown`ed afterwards, so nothing in `$HOME` ends up owned by root.
 - **Idempotent**: running it twice must be safe. Check before acting (skip a clone if
   the dir exists, skip Oh My Zsh if `~/.oh-my-zsh` exists). Back up an existing
   dotfile that differs (`file.bak.<timestamp>`) before overwriting it.
 - One function per step (`install_packages`, `configure_sudo`, `configure_ssh`, …),
   called in order from `main`. Print short progress logs.
 - Paths are relative to the script's own location (`SCRIPT_DIR`), never to the cwd.
-- Keep the user name in one variable (`TARGET_USER=paulo`) at the top of the script.
+- User names come only from the arguments (`TARGET_USER`, `GITHUB_USER`, set by
+  `parse_args`); no hard-coded `paulo`/`paulocesar` in `setup.sh`.
+- Names that end up in file names must be safe for that place, e.g. the sudoers.d
+  file replaces `.` with `_` because sudo ignores files with a dot in their name.
 - Check with `shellcheck setup.sh` and `bash -n setup.sh`.
 - Downloads that get installed as files (vim-plug, keys, installers) go to a temp
   file first and are checked before being moved into place, so a cut-off download
@@ -151,7 +157,7 @@ behaviour the same unless asked otherwise.
 - Replacing plugins with Lua-native ones (telescope, nvim-tree, LSP instead of ALE,
   lualine) is out of scope unless the user asks.
 - Plugins install on first launch, or headless from `setup.sh`:
-  `runuser -u paulo -- nvim --headless "+Lazy! sync" +qa`.
+  `runuser -u <user> -- nvim --headless "+Lazy! sync" +qa`.
 
 ## Test-driven development (required)
 

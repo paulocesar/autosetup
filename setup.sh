@@ -3,15 +3,17 @@
 # autosetup: configure a fresh Debian machine for development.
 # Run as root. Safe to run more than once. See README.md.
 #
-# Usage: setup.sh [modern|legacy]
+# Usage: setup.sh <user> <github-user> [modern|legacy]
+#   user         existing local user to configure (e.g. paulo)
+#   github-user  GitHub account whose public SSH keys may log in (e.g. paulocesar)
 #   modern  (default) Neovim with the Lua config in files/nvim
 #   legacy  Vim with the vimscript config in files/vim/vimrc, for old servers
 #           whose Neovim is too old for the Lua config
 #
 set -euo pipefail
 
-TARGET_USER="${TARGET_USER:-paulo}"        # local user to configure
-GITHUB_USER="${GITHUB_USER:-paulocesar}"   # GitHub account whose public keys may log in over SSH
+TARGET_USER=""   # local user to configure (1st argument)
+GITHUB_USER=""   # GitHub account whose public keys may log in over SSH (2nd argument)
 # Where the SSH public keys come from; defaults to https://github.com/$GITHUB_USER.keys
 # (override, e.g. with a file:// URL, for tests)
 AUTHORIZED_KEYS_URL="${AUTHORIZED_KEYS_URL:-}"
@@ -88,22 +90,36 @@ install_file() {
 
 usage() {
   cat <<USAGE
-Usage: $0 [modern|legacy]
+Usage: $0 <user> <github-user> [modern|legacy]
 
-  modern   (default) install Neovim with the Lua config
-  legacy   install Vim with the vimscript config (for old servers)
+  user         existing local user to configure
+  github-user  GitHub account whose public SSH keys may log in
+               (https://github.com/<github-user>.keys)
+  modern       (default) install Neovim with the Lua config
+  legacy       install Vim with the vimscript config (for old servers)
 
-Environment: TARGET_USER (default paulo), GITHUB_USER (default paulocesar)
+Example: $0 paulo paulocesar
 USAGE
 }
 
+usage_error() { usage >&2; die "$1"; }
+
 parse_args() {
-  [[ $# -le 1 ]] || { usage >&2; die "too many arguments"; }
-  case "${1:-modern}" in
+  [[ ${1:-} == -h || ${1:-} == --help ]] && { usage; exit 0; }
+  [[ $# -ge 1 ]] || usage_error "missing user"
+  [[ $# -ge 2 ]] || usage_error "missing GitHub user"
+  [[ $# -le 3 ]] || usage_error "too many arguments"
+
+  TARGET_USER="$1"
+  GITHUB_USER="$2"
+  # GitHub usernames: letters, digits and single hyphens, not at either end
+  [[ $GITHUB_USER =~ ^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?$ ]] ||
+    usage_error "invalid GitHub username: $GITHUB_USER"
+
+  case "${3:-modern}" in
     modern) MODE=modern ;;
     legacy) MODE=legacy ;;
-    -h | --help) usage; exit 0 ;;
-    *) usage >&2; die "unknown option: $1" ;;
+    *) usage_error "unknown mode: $3" ;;
   esac
 }
 
@@ -121,7 +137,7 @@ check_os() {
 resolve_user() {
   local entry
   entry="$(getent passwd "$TARGET_USER")" ||
-    die "user '$TARGET_USER' does not exist; create it first (adduser $TARGET_USER) or set TARGET_USER"
+    die "user '$TARGET_USER' does not exist; create it first (adduser $TARGET_USER)"
   TARGET_HOME="$(cut -d: -f6 <<<"$entry")"
   TARGET_GROUP="$(id -gn "$TARGET_USER")"
   [[ -d "$TARGET_HOME" ]] || die "home directory $TARGET_HOME of '$TARGET_USER' does not exist"
@@ -142,7 +158,8 @@ install_packages() {
 
 configure_sudo() {
   log "Allowing '$TARGET_USER' to use sudo without a password"
-  local dest="$SUDOERS_DIR/$TARGET_USER" tmp
+  # sudo ignores files in sudoers.d whose names contain a dot
+  local dest="$SUDOERS_DIR/${TARGET_USER//./_}" tmp
   make_tmp tmp
   printf '%s ALL=(ALL) NOPASSWD:ALL\n' "$TARGET_USER" >"$tmp"
   visudo -cqf "$tmp" || die "generated sudoers rule failed validation"
