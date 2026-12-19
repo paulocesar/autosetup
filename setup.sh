@@ -12,6 +12,9 @@ set -euo pipefail
 
 TARGET_USER="${TARGET_USER:-paulo}"        # local user to configure
 GITHUB_USER="${GITHUB_USER:-paulocesar}"   # GitHub account whose public keys may log in over SSH
+# Where the SSH public keys come from; defaults to https://github.com/$GITHUB_USER.keys
+# (override, e.g. with a file:// URL, for tests)
+AUTHORIZED_KEYS_URL="${AUTHORIZED_KEYS_URL:-}"
 
 PACKAGES=(sudo git zsh tmux tmuxinator curl ca-certificates openssh-server)
 
@@ -20,8 +23,11 @@ MODE="modern"   # set by parse_args: modern (Neovim) or legacy (Vim)
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FILES_DIR="$SCRIPT_DIR/files"
 TIMESTAMP="$(date +%Y%m%d%H%M%S)"
+# System paths (variables so the specs can point them at a sandbox)
 SSHD_CONFIG=/etc/ssh/sshd_config
 SSHD_DROPIN=/etc/ssh/sshd_config.d/00-autosetup.conf
+SSHD_PRIVSEP_DIR=/run/sshd
+SUDOERS_DIR=/etc/sudoers.d
 
 # Set by resolve_user
 TARGET_HOME=""
@@ -136,7 +142,7 @@ install_packages() {
 
 configure_sudo() {
   log "Allowing '$TARGET_USER' to use sudo without a password"
-  local dest="/etc/sudoers.d/$TARGET_USER" tmp
+  local dest="$SUDOERS_DIR/$TARGET_USER" tmp
   make_tmp tmp
   printf '%s ALL=(ALL) NOPASSWD:ALL\n' "$TARGET_USER" >"$tmp"
   visudo -cqf "$tmp" || die "generated sudoers rule failed validation"
@@ -151,7 +157,7 @@ configure_sudo() {
 # Download the GitHub public keys and merge them into authorized_keys.
 # Returns non-zero (without changing anything) if no valid key could be fetched.
 install_authorized_keys() {
-  local url="https://github.com/$GITHUB_USER.keys"
+  local url="${AUTHORIZED_KEYS_URL:-https://github.com/$GITHUB_USER.keys}"
   local ssh_dir="$TARGET_HOME/.ssh"
   local ak="$ssh_dir/authorized_keys"
   local fetched merged
@@ -204,7 +210,7 @@ configure_ssh() {
     return 0
   fi
 
-  mkdir -p /run/sshd /etc/ssh/sshd_config.d   # sshd -t needs /run/sshd
+  mkdir -p "$SSHD_PRIVSEP_DIR" "$(dirname "$SSHD_DROPIN")"   # sshd -t needs the privsep dir
 
   # OpenSSH < 8.7 (Debian <= 11) only knows the old name of this option
   local kbd=KbdInteractiveAuthentication

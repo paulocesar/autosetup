@@ -70,6 +70,7 @@ files/
     lua/config/     # options, lazy (plugin manager), keymaps, autocmds, commands, colors
     lua/plugins/    # plugin specs: languages, ale, ui, editing, navigation
   vim/vimrc         # legacy mode: the original vimscript config, installed as ~/.vimrc
+spec/               # unit + integration specs (see Testing)
 ```
 
 ## Customizing
@@ -83,5 +84,29 @@ Both can also be set in the environment, e.g. `TARGET_USER=alice GITHUB_USER=ali
 
 ## Testing
 
-`setup.sh` changes sshd and sudoers, so try changes in a throwaway Debian 13 VM or
-container first, not on a machine you depend on.
+`setup.sh` changes sshd and sudoers, so **never test it by running it on your own
+machine**. The specs in `spec/` test it without touching the machine they run on.
+
+**Unit specs**: fast, offline, no root (they refuse to run as root):
+
+```sh
+spec/run.sh                          # all specs
+spec/run.sh spec/unit/ssh.spec.sh    # one file
+```
+
+Each test sources `setup.sh` into a throwaway sandbox directory. Every command that
+would change the system (`apt-get`, `systemctl`, `sshd`, `runuser`, `chsh`,
+`update-alternatives`, `curl`, `git`, ...) is replaced by a stub that records the call,
+and `HOME` and the `/etc` paths point into the sandbox. They need `bash`, `ssh-keygen`
+and `visudo` (from the `sudo` package).
+
+**Integration specs**: real end-to-end runs in throwaway Debian containers: install
+twice, then a real SSH login with a key, password login refused, sudo, editor startup:
+
+```sh
+spec/integration/run.sh                     # debian:13 modern, debian:11 + debian:10 legacy
+spec/integration/run.sh debian:11 legacy    # one target
+```
+
+They need Docker or Podman (`CONTAINER_ENGINE=podman` to choose) and network access.
+Both suites run on every push in GitHub Actions (`.github/workflows/specs.yml`).

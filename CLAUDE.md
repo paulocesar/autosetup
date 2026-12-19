@@ -106,6 +106,11 @@ files/
     lua/config/{options,lazy,keymaps,autocmds,commands,colors}.lua
     lua/plugins/{languages,ale,ui,editing,navigation}.lua
   vim/vimrc                  # legacy mode: verbatim copy of the original init.vim
+spec/
+  run.sh, lib.sh             # unit spec runner + sandbox/stubs/assertions
+  unit/*.spec.sh             # unit specs (args, packages, sudo, ssh, editors, zsh, main)
+  integration/               # run.sh (host) + in_container.sh (real install + checks)
+.github/workflows/specs.yml  # CI: shellcheck, unit specs, integration matrix
 ```
 
 The source files on this machine are the reference. When they change, copy them
@@ -149,11 +154,28 @@ behaviour the same unless asked otherwise.
 
 ## Testing
 
-`setup.sh` only runs `main` when executed, so tests can `source` it and call single
-steps with `runuser`/`install`/`chsh` replaced by shell functions, against a sandbox
-`TARGET_HOME`. Full runs: test on a throwaway Debian 13 VM or container, never on this machine directly, because the
-script changes sshd and sudoers. Check: `ssh` with the key works, password login is
-refused, `sudo -n true` works as `paulo`, `nvim` starts with no errors, and running
-`setup.sh` a second time changes nothing. For legacy mode, also test `setup.sh legacy`
-on an old Debian (e.g. 10 or 11) VM: `vim` starts with no errors and the SSH
-checks above still hold.
+Never run `setup.sh` on this machine: it changes sshd and sudoers. Use the specs:
+
+- `spec/run.sh`: **unit specs**, offline, as a normal user (the runner refuses root).
+  `spec/lib.sh` gives each `test_*` function its own bash process and sandbox
+  (`$SANDBOX`, `HOME`, `TMPDIR`), puts stub commands first on `PATH` (each logs to
+  `$SANDBOX/calls.log`), sources `setup.sh` (it only runs `main` when executed), and
+  points its path variables (`SSHD_CONFIG`, `SSHD_DROPIN`, `SSHD_PRIVSEP_DIR`,
+  `SUDOERS_DIR`, `TARGET_HOME`, ...) into the sandbox. Stub behaviour is set with
+  `STUB_*` env vars (see `spec/lib.sh`). Guard stubs (`sudo`, `useradd`, ...) fail any
+  test that calls them.
+- `spec/integration/run.sh`: **integration specs**. `in_container.sh` runs inside
+  throwaway `debian:13` (modern), `debian:11` and `debian:10` (legacy) containers:
+  it runs setup.sh twice with `AUTHORIZED_KEYS_URL=file://...` (a generated test key),
+  then checks sudo, a real key login over ssh, password login refused, zsh, the editor
+  starting cleanly, ownership, and that the second run changed nothing. Needs
+  Docker/Podman (not installed on this machine; CI runs it).
+- CI: `.github/workflows/specs.yml` runs shellcheck, the unit specs and the
+  integration matrix on every push.
+
+When changing `setup.sh`:
+- add or update specs for the change; new system paths become variables so the
+  sandbox can redirect them;
+- run `spec/run.sh` and `shellcheck -x setup.sh spec/*.sh spec/unit/*.sh spec/integration/*.sh`;
+- a spec is only useful if it fails when the behaviour breaks: when adding one, break
+  `setup.sh` in a scratch copy and confirm the spec catches it.

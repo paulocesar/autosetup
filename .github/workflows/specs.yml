@@ -1,0 +1,32 @@
+name: specs
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  unit:
+    name: unit specs + shellcheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck
+        run: shellcheck -x setup.sh spec/*.sh spec/unit/*.sh spec/integration/*.sh
+      - name: unit specs
+        run: spec/run.sh
+
+  integration:
+    name: integration (${{ matrix.image }}, ${{ matrix.mode }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: "debian:13", mode: modern }
+          - { image: "debian:11", mode: legacy }
+          - { image: "debian:10", mode: legacy }
+    steps:
+      - uses: actions/checkout@v4
+      - name: setup.sh in a ${{ matrix.image }} container
+        run: spec/integration/run.sh "${{ matrix.image }}" "${{ matrix.mode }}"
