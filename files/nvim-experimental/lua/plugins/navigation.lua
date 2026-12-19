@@ -17,6 +17,10 @@ return {
     end,
     config = function()
       require("nvim-tree").setup({
+        -- netrw is disabled (init above), so there is nothing to hijack; hijacking would
+        -- run `silent! autocmd! FileExplorer *` and leave E216 in v:errmsg
+        disable_netrw = true,
+        hijack_netrw = false,
         hijack_directories = { enable = false }, -- handled by the VimEnter autocmd below
         renderer = {
           -- plain ASCII: no Nerd Font needed
