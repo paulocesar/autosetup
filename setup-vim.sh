@@ -5,9 +5,12 @@
 # shell, tmux) see setup.sh. Safe to run more than once.
 #
 # Usage: setup-vim.sh [modern|legacy|experimental]
+#        setup-vim.sh <modern|legacy|experimental> config
 #   modern        (default) Debian's Neovim with the Lua config in files/nvim
 #   legacy        Vim with the vimscript config in files/vim/vimrc
 #   experimental  upstream Neovim with modern Lua plugins, the tree-sitter CLI and lumen
+#   config        only copy the mode's config files into your home: no packages, no
+#                 plugin installs, no sudo
 #
 # Run it as your normal user: it re-runs itself with sudo and sets up the editor
 # for the user who called sudo.
@@ -22,9 +25,15 @@ if ! declare -F configure_neovim >/dev/null; then
   source "$(dirname "$VIM_SCRIPT")/setup.sh"
 fi
 
+CONFIG_ONLY=0   # set by vim_parse_args: 1 = only copy the config files
+# Debian's editors (variables so the specs can point them at a sandbox)
+DEBIAN_NVIM=/usr/bin/nvim
+VIM_BASIC=/usr/bin/vim.basic
+
 vim_usage() {
   cat <<USAGE
 Usage: setup-vim.sh [modern|legacy|experimental]
+       setup-vim.sh <modern|legacy|experimental> config
 
 Switch your editor setup (run it again with another mode to toggle).
 
@@ -32,6 +41,8 @@ Switch your editor setup (run it again with another mode to toggle).
   legacy        Vim with the vimscript config (for old servers)
   experimental  upstream Neovim with modern Lua plugins (LSP, treesitter,
                 telescope, ...), the tree-sitter CLI and lumen
+  config        only copy the mode's config files into your home: no packages,
+                no plugin installs, no sudo
 
 Run it as your normal user; it uses sudo for the system parts.
 USAGE
@@ -39,11 +50,18 @@ USAGE
 
 vim_parse_args() {
   [[ ${1:-} == -h || ${1:-} == --help ]] && { vim_usage; exit 0; }
-  [[ $# -le 1 ]] || { vim_usage >&2; die "too many arguments"; }
+  [[ $# -le 2 ]] || { vim_usage >&2; die "too many arguments"; }
   case "${1:-modern}" in
     modern | legacy | experimental) MODE="${1:-modern}" ;;
+    # no default here: it could replace another mode's config by accident
+    config) vim_usage >&2; die "config needs a mode, e.g. setup-vim.sh modern config" ;;
     *) vim_usage >&2; die "unknown mode: $1" ;;
   esac
+  CONFIG_ONLY=0
+  if [[ $# -eq 2 ]]; then
+    [[ $2 == config ]] || { vim_usage >&2; die "unknown option: $2"; }
+    CONFIG_ONLY=1
+  fi
 }
 
 # Not root yet: run again through sudo (passwordless after setup.sh).
@@ -94,8 +112,58 @@ move_aside_old_treesitter_parsers() {
   done
 }
 
+# The config files don't need the editor, but are of no use without it.
+warn_missing_editor() {
+  local editor
+  case $MODE in
+    legacy) editor="$VIM_BASIC" ;;
+    experimental) editor="$LOCAL_BIN/nvim" ;;
+    *) editor="$DEBIAN_NVIM" ;;
+  esac
+  [[ -x $editor ]] ||
+    warn "$editor is not installed; run 'setup-vim.sh $MODE' for the full install"
+  if [[ $MODE == legacy ]] && ! plug_vim_ok "$TARGET_HOME/.vim/autoload/plug.vim"; then
+    warn "vim-plug is not installed; run 'setup-vim.sh legacy' for the full install"
+  fi
+}
+
+# "setup-vim.sh MODE config": copy the config files and nothing else. It only writes
+# to the user's home, so it needs no root (through sudo it works for the caller).
+vim_config_only() {
+  if is_root; then vim_resolve_target; else TARGET_USER="$(id -un)"; fi
+  resolve_user
+
+  log "Installing the $MODE config files"
+  case $MODE in
+    legacy) install_vim_config ;;
+    experimental) install_nvim_config "$FILES_DIR/nvim-experimental" ;;
+    modern) install_nvim_config "$FILES_DIR/nvim" ;;
+  esac
+  warn_missing_editor
+
+  echo
+  if [[ ${#WARNINGS[@]} -gt 0 ]]; then
+    log "Done: $MODE config installed, with warnings:"
+    printf '    - %s\n' "${WARNINGS[@]}"
+  else
+    log "Done: $MODE config installed."
+  fi
+  case $MODE in
+    legacy) info "if the plugin list changed, open vim and run :PlugInstall" ;;
+    experimental)
+      info "nvim installs missing plugins when it starts"
+      info "if the parser list changed, run :TSInstallConfigured in it"
+      ;;
+    modern) info "nvim installs missing plugins when it starts" ;;
+  esac
+}
+
 vim_main() {
   vim_parse_args "$@"
+  if [[ $CONFIG_ONLY -eq 1 ]]; then
+    vim_config_only
+    return 0
+  fi
   is_root || reexec_with_sudo "$@"
   vim_resolve_target
   check_os

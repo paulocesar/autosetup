@@ -127,6 +127,10 @@ Independent of `setup.sh` (which stays as it is); all run as the normal user.
   into `$OPT_DIR/nvim-*`, and moves `~/.local/share/nvim/site/{parser,parser-info,queries}`
   aside (built by older experimental installs, too new for Neovim 0.10). Experimental's
   nvim-treesitter installs into `stdpath("data")/treesitter`, off Neovim 0.10's path.
+  **`setup-vim.sh <mode> config`** (mode required) only copies the mode's config files
+  (`install_nvim_config` / `install_vim_config`), as the user and without sudo: no apt,
+  downloads, plugins, alternatives, link removal or parser moves. It warns when the
+  mode's editor (`DEBIAN_NVIM`, `VIM_BASIC`, `$LOCAL_BIN/nvim`) or vim-plug is missing.
 - **`setup-nodejs.sh`**: refuses root. Downloads the nvm installer for the pinned
   `NVM_VERSION`, checks `NVM_INSTALL_SHA256`, runs it with `PROFILE=/dev/null` and an
   existing `NVM_DIR=~/.nvm` (skipped when `nvm --version` already is the pinned one),
@@ -150,7 +154,7 @@ Independent of `setup.sh` (which stays as it is); all run as the normal user.
 - Bash, `#!/usr/bin/env bash` with `set -euo pipefail`.
 - **Runs as root** (`sudo` may not be installed yet on a fresh machine). Steps that
   belong to the user (dotfiles, Oh My Zsh, TPM, nvim plugins) run as `<user>` through
-  `runuser -u <user> --`, or are `chown`ed afterwards, so nothing in `$HOME` ends up owned by root.
+  `runuser -u <user> --` (`as_user`, which runs the command directly when not root), or are `chown`ed afterwards, so nothing in `$HOME` ends up owned by root.
 - **Idempotent**: running it twice must be safe. Check before acting (skip a clone if
   the dir exists, skip Oh My Zsh if `~/.oh-my-zsh` exists). Back up an existing
   dotfile that differs (`file.bak.<timestamp>`) before overwriting it.
@@ -308,7 +312,8 @@ someone out or overwrite their own config.
   containers get `archive.debian.org` apt sources first (end of life). The
   `debian:13 scripts` target runs `scripts_in_container.sh` instead: setup.sh (modern),
   then as the user `setup-vim.sh` experimental → legacy → modern (editor, `nvim` on
-  PATH, every language after each switch; a rerun changes nothing),
+  PATH, every language after each switch; a rerun changes nothing), `modern config`
+  (restores an edited file without sudo),
   `setup-clean-backup.sh` on the backups those switches left (dry run, clean, rerun,
   nvim still starts) and `setup-nodejs.sh` twice (node in zsh and bash is the current LTS). The language
   check lives in `langs.sh`, shared by both. Needs Docker/Podman (not installed on

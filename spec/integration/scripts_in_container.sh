@@ -4,6 +4,7 @@
 # Sets the machine up with setup.sh (modern), then, as the user:
 #   - toggles the editor with setup-vim.sh: experimental -> legacy -> modern, checking
 #     the editor, `nvim` on PATH and every supported language after each switch;
+#   - restores an edited config file with "setup-vim.sh modern config" (no sudo);
 #   - removes the backups those switches left with setup-clean-backup.sh;
 #   - installs nvm + the Node.js LTS release with setup-nodejs.sh, twice.
 #
@@ -92,6 +93,22 @@ check_languages modern
 section "setup-vim.sh modern (again)"
 as_dev /opt/autosetup/setup-vim.sh modern >/tmp/vim-again.log 2>&1 || { flunk "rerun succeeds"; cat /tmp/vim-again.log; }
 check "a second run changes nothing" bash -c '! grep -E "installed:|linked:|removed:|backed up" /tmp/vim-again.log'
+
+section "setup-vim.sh modern config"
+echo '-- local edit' >>"$home/.config/nvim/init.lua"
+if as_dev /opt/autosetup/setup-vim.sh modern config >/tmp/vim-config.log 2>&1; then
+  pass "setup-vim.sh modern config succeeds"
+else
+  flunk "setup-vim.sh modern config succeeds"
+  cat /tmp/vim-config.log
+fi
+check "the edited file is restored" cmp /src/files/nvim/init.lua "$home/.config/nvim/init.lua"
+check "the edit is backed up" bash -c "grep -q 'local edit' $home/.config/nvim/init.lua.bak.*"
+check "it used no sudo and installed nothing" bash -c '! grep -E "sudo|Installing packages|installing plugins" /tmp/vim-config.log'
+check "no warnings" bash -c '! grep "with warnings" /tmp/vim-config.log'
+check "editor is still Debian's nvim" test "$(editor)" = /usr/bin/nvim
+check "nvim starts without errors after it" bash -c "cd $home && runuser -u $U -- nvim --headless \
+  +'lua io.stdout:write(\"err=[\" .. vim.v.errmsg .. \"]\\n\")' +qa 2>&1 | grep -q 'err=\[\]'"
 
 section "setup-clean-backup.sh"
 # backups the setup scripts make: <name>.bak.<YYYYmmddHHMMSS> in the managed places

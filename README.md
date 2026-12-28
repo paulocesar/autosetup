@@ -115,6 +115,7 @@ Run them as your **normal user**, not root.
 
 ```sh
 /opt/autosetup/setup-vim.sh [modern|legacy|experimental]    # default: modern
+/opt/autosetup/setup-vim.sh <modern|legacy|experimental> config    # only the config files
 ```
 
 Sets up the editor of the chosen mode for you (the same steps `setup.sh` runs for
@@ -131,6 +132,14 @@ the box after `setup.sh`, which gives you passwordless sudo.
   Treesitter parsers that older experimental installs built into
   `~/.local/share/nvim/site` are renamed to `*.bak.<timestamp>`, since Debian's Neovim
   would try to load them and they are too new for it.
+- With `config` after the mode (e.g. `setup-vim.sh experimental config`) it only copies
+  that mode's config files into your home, for when the editor is already installed. It
+  installs no packages or plugins, leaves the default editor alone and doesn't use
+  `sudo`. Files that differ are backed up to `*.bak.<timestamp>` first. The mode is
+  required here, and you get a warning if its editor isn't installed. Neovim installs
+  missing plugins when it starts; after a change to the plugin list run `:PlugInstall`
+  in legacy Vim, and after a change to the parser list `:TSInstallConfigured` in
+  experimental mode.
 
 ### `setup-nodejs.sh`: nvm and Node.js LTS
 
@@ -203,7 +212,7 @@ Other `.bak` files are left alone, and so is the system backup
 
 ```
 setup.sh            # the installer
-setup-vim.sh        # switch the editor: modern | legacy | experimental
+setup-vim.sh        # switch the editor: modern | legacy | experimental (+ config: files only)
 setup-nodejs.sh     # nvm + Node.js LTS for the current user
 setup-clean-backup.sh  # remove the *.bak.<timestamp> backups in your home
 files/
