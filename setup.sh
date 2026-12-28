@@ -89,9 +89,12 @@ make_tmp() {
 has_systemd() { [[ -d /run/systemd/system ]]; }
 is_root() { [[ $EUID -eq 0 ]]; }
 
-# Run a command as the target user, from their home directory.
+# Run a command as the target user, from their home directory. Only root can (and
+# needs to) switch users; "setup-vim.sh MODE config" runs as the target user already.
 as_user() {
-  (cd "$TARGET_HOME" && runuser -u "$TARGET_USER" -- env HOME="$TARGET_HOME" USER="$TARGET_USER" "$@")
+  local switch=()
+  is_root && switch=(runuser -u "$TARGET_USER" --)
+  (cd "$TARGET_HOME" && ${switch[@]+"${switch[@]}"} env HOME="$TARGET_HOME" USER="$TARGET_USER" "$@")
 }
 
 # install_file SRC DEST MODE
@@ -538,10 +541,14 @@ configure_neovim_experimental() {
 # True if $1 is a complete plug.vim (a cut-off download lacks its last line).
 plug_vim_ok() { [[ -f "$1" ]] && tail -n 5 "$1" | grep -q 'unlet s:cpo_save'; }
 
-configure_vim() {
-  log "Configuring Vim (legacy)"
+install_vim_config() {
   install_file "$FILES_DIR/vim/vimrc" "$TARGET_HOME/.vimrc" 0644
   as_user mkdir -p "$TARGET_HOME/.tmp"   # swap/undo/backup dir used by the config
+}
+
+configure_vim() {
+  log "Configuring Vim (legacy)"
+  install_vim_config
 
   local plug="$TARGET_HOME/.vim/autoload/plug.vim"
   if plug_vim_ok "$plug"; then

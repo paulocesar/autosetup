@@ -279,6 +279,8 @@ spec_run_test() {
   OS_RELEASE="$SANDBOX/etc/os-release"
   OPT_DIR="$SANDBOX/opt"
   LOCAL_BIN="$SANDBOX/usr/local/bin"
+  DEBIAN_NVIM="$SANDBOX/bin/nvim"
+  VIM_BASIC="$SANDBOX/bin/vim.basic"
   MACHINE_ARCH=x86_64
   local arch
   for arch in x86_64 aarch64; do

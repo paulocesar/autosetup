@@ -2,7 +2,7 @@
 # SC2034: variables set here are read by the sourced scripts.
 # SC2317/SC2329: is_root is called by setup-vim.sh.
 # shellcheck disable=SC2034,SC2317,SC2329
-# setup-vim.sh [modern|legacy|experimental]: switch the editor setup of the user
+# setup-vim.sh [modern|legacy|experimental] [config]: switch the editor setup of the user
 # who runs it, without touching anything else setup.sh configures.
 
 # run_vim OUTFILE [mode]: vim_main as if re-run through sudo by the sandbox user
@@ -36,13 +36,37 @@ test_vim_script_unknown_mode_fails_with_usage() {
 }
 
 test_vim_script_too_many_arguments_fail() {
-  if run_step out vim_parse_args modern extra; then fail "expected two arguments to fail"; fi
+  if run_step out vim_parse_args modern config extra; then fail "expected three arguments to fail"; fi
   assert_contains out "too many arguments"
 }
 
 test_vim_script_help_prints_usage() {
   run_step out vim_parse_args --help || fail "--help should exit 0"
   assert_contains out "setup-vim.sh [modern|legacy|experimental]"
+  assert_contains out "setup-vim.sh <modern|legacy|experimental> config"
+}
+
+test_vim_script_accepts_config_after_every_mode() {
+  local m
+  vim_parse_args modern
+  assert_eq 0 "$CONFIG_ONLY"
+  for m in modern legacy experimental; do
+    vim_parse_args "$m" config
+    assert_eq "$m" "$MODE"
+    assert_eq 1 "$CONFIG_ONLY"
+  done
+}
+
+test_vim_script_config_without_a_mode_fails() {
+  # defaulting to modern could replace an experimental config by accident
+  if run_step out vim_parse_args config; then fail "expected a lone config to fail"; fi
+  assert_contains out "config needs a mode"
+  assert_contains out "Usage:"
+}
+
+test_vim_script_unknown_second_argument_fails() {
+  if run_step out vim_parse_args modern bogus; then fail "expected an unknown option to fail"; fi
+  assert_contains out "unknown option: bogus"
 }
 
 # --- privileges -----------------------------------------------------------------
@@ -173,4 +197,107 @@ test_vim_script_switching_back_and_forth_then_rerun_changes_nothing() {
   assert_not_contains out "linked:"
   assert_not_contains out "removed:"
   assert_not_contains out "backed up"
+}
+
+# --- config only ----------------------------------------------------------------------
+
+# run_vim_config OUTFILE mode: "setup-vim.sh MODE config" as the normal user
+run_vim_config() {
+  local out="$1"
+  shift
+  local status=0
+  _stub id 'case $1 in -gn) echo testgrp ;; -un) echo tester ;; *) exec /usr/bin/id "$@" ;; esac'
+  ( is_root() { false; }; unset SUDO_USER; vim_main "$@" config ) >"$out" 2>&1 || status=$?
+  return "$status"
+}
+
+# the only commands config mode may run (of those that are stubbed)
+assert_only_config_calls() {
+  if grep -vE '^(id|getent|install) ' "$SANDBOX/calls.log" >&2; then
+    fail "config mode ran more than the config copy"
+  fi
+}
+
+# stand-ins for what a full install leaves behind
+fake_editors() {
+  mkdir -p "$LOCAL_BIN" "$HOME/.vim/autoload"
+  printf '#!/bin/sh\n' >"$LOCAL_BIN/nvim"
+  chmod +x "$LOCAL_BIN/nvim"
+  cp "$SANDBOX/fixtures/plug" "$HOME/.vim/autoload/plug.vim"
+}
+
+test_vim_script_config_copies_only_the_files_of_each_mode() {
+  local m
+  fake_editors
+  for m in modern experimental legacy; do
+    run_vim_config out "$m" || { cat out; fail "$m config failed"; }
+    assert_only_config_calls
+    assert_contains out "Done: $m config installed"
+    assert_not_contains out "with warnings"
+    case $m in
+      modern) assert_same_file "$REPO_DIR/files/nvim/lua/plugins/ale.lua" "$HOME/.config/nvim/lua/plugins/ale.lua" ;;
+      experimental)
+        assert_same_file "$REPO_DIR/files/nvim-experimental/lua/plugins/lsp.lua" "$HOME/.config/nvim/lua/plugins/lsp.lua"
+        assert_no_file "$HOME/.config/nvim/lua/plugins/ale.lua"
+        assert_file "$HOME/.config/nvim/lua/plugins/ale.lua.bak.$TIMESTAMP"
+        ;;
+      legacy) assert_same_file "$REPO_DIR/files/vim/vimrc" "$HOME/.vimrc" ;;
+    esac
+  done
+  assert_dir "$HOME/.tmp"
+  assert_no_file "$OPT_DIR"
+}
+
+test_vim_script_config_backs_up_edits_and_a_rerun_changes_nothing() {
+  local m
+  echo '" mine' >"$HOME/.vimrc"
+  run_vim_config out legacy || { cat out; fail "legacy config failed"; }
+  assert_contains "$HOME/.vimrc.bak.$TIMESTAMP" '" mine'
+  run_vim_config out modern || { cat out; fail "modern config failed"; }
+  for m in legacy modern; do
+    run_vim_config out "$m" || { cat out; fail "$m rerun failed"; }
+    assert_contains out "unchanged:"
+    assert_not_contains out "installed: "
+    assert_not_contains out "backed up"
+  done
+}
+
+test_vim_script_config_leaves_the_nvim_link_and_parsers_alone() {
+  run_vim out experimental || { cat out; fail "experimental failed"; }
+  mkdir -p "$HOME/.local/share/nvim/site/parser"
+  run_vim_config out modern || { cat out; fail "modern config failed"; }
+  [[ -L "$LOCAL_BIN/nvim" ]] || fail "the nvim link was removed"
+  assert_dir "$HOME/.local/share/nvim/site/parser"
+}
+
+test_vim_script_config_warns_when_the_editor_is_missing() {
+  run_vim_config out experimental || { cat out; fail "a missing editor should only warn"; }
+  assert_contains out "$LOCAL_BIN/nvim is not installed"
+  assert_contains out "setup-vim.sh experimental"
+  assert_file "$HOME/.config/nvim/lua/plugins/lsp.lua"
+
+  run_vim_config out legacy || { cat out; fail "a missing vim-plug should only warn"; }
+  assert_contains out "vim-plug is not installed"
+  assert_file "$HOME/.vimrc"
+
+  DEBIAN_NVIM="$SANDBOX/none/nvim" VIM_BASIC="$SANDBOX/none/vim.basic"
+  run_vim_config out modern || { cat out; fail "modern config failed"; }
+  assert_contains out "$DEBIAN_NVIM is not installed"
+  run_vim_config out legacy || { cat out; fail "legacy config failed"; }
+  assert_contains out "$VIM_BASIC is not installed"
+}
+
+test_vim_script_config_through_sudo_configures_the_calling_user() {
+  run_vim out modern config || { cat out; fail "modern config failed"; }
+  assert_file "$HOME/.config/nvim/init.lua"
+  assert_called '^runuser -u tester -- '   # directories are made as the user, not root
+  assert_not_called '^(sudo|apt-get|nvim|update-alternatives)'
+}
+
+test_vim_script_config_refuses_plain_root() {
+  if run_step out bash -c 'source "$1"; is_root() { true; }; unset SUDO_USER; vim_main modern config' _ "$REPO_DIR/setup-vim.sh"; then
+    fail "expected plain root to fail"
+  fi
+  assert_contains out "run setup-vim.sh as the user"
+  assert_no_file "$HOME/.config/nvim"
 }
