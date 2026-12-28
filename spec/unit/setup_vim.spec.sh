@@ -1,7 +1,8 @@
 # shellcheck shell=bash
+# SC2016: stub bodies and bash -c scripts are single-quoted on purpose.
 # SC2034: variables set here are read by the sourced scripts.
 # SC2317/SC2329: is_root is called by setup-vim.sh.
-# shellcheck disable=SC2034,SC2317,SC2329
+# shellcheck disable=SC2016,SC2034,SC2317,SC2329
 # setup-vim.sh [modern|legacy|experimental] [config]: switch the editor setup of the user
 # who runs it, without touching anything else setup.sh configures.
 
